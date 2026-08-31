@@ -1,0 +1,18 @@
+{
+  "name": "playwright-ts-web-api-framework",
+  "version": "1.0.0",
+  "description": "Playwright TypeScript framework with POM and API Service Object Model",
+  "main": "index.js",
+  "scripts": {
+    "test": "npx playwright test",
+    "test:web": "npx playwright test --project=chromium-web",
+    "test:api": "npx playwright test --project=api-tests",
+    "test:ui": "npx playwright test --ui",
+    "report": "npx playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.42.0",
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.3"
+  }
+}

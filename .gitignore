@@ -1,0 +1,31 @@
+# Environment variables / secrets
+.env
+.env.*
+
+# Python virtual environment
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# IDE
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Test/cache artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Generated outputs
+generated/
