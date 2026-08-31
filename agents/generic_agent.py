@@ -1221,6 +1221,16 @@ def build_native_tools():
             args_schema=RepositoryTreeArgs,
         ),
         StructuredTool.from_function(
+           func=native_repository_tree,
+           name="repo_tree",
+          description=(
+             "Alias for repository_tree. Inspect the real directory tree "
+             "of the accelerator workspace or an explicitly approved "
+             "external workspace."
+    ),
+    args_schema=RepositoryTreeArgs,
+),
+        StructuredTool.from_function(
             func=native_list_directory,
             name="list_directory",
             description=(
@@ -1710,7 +1720,7 @@ def invoke_with_native_tools(
     )
 
     bound_llm = llm.bind_tools(
-        native_tools
+        native_tools,
         tool_choice="auto",
     )
 
