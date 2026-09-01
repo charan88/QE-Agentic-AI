@@ -240,10 +240,69 @@ def resolve_executable(
 
 
 # =========================================================
+# NORMALIZE SUBPROCESS OUTPUT
+# =========================================================
+# A subprocess can occasionally return None for stdout/stderr,
+# especially when lower-level reader threads fail. Always
+# normalize those fields before slicing or returning them.
+# =========================================================
+
+def normalize_output(
+    value,
+    limit=15000,
+):
+
+    if value is None:
+        return ""
+
+    return str(
+        value
+    )[-limit:]
+
+
+# =========================================================
 # RUN COMMAND
 # cwd may point to any explicitly approved workspace.
 # approved=True must only be supplied after user approval.
 # =========================================================
+
+def get_command_timeout(
+    command,
+    requested_timeout=60,
+):
+
+    normalized = normalize_command(
+        command
+    )
+
+    if normalized.startswith(
+        "npx playwright install"
+    ):
+        return max(
+            requested_timeout,
+            600,
+        )
+
+    if normalized.startswith(
+        "npm install"
+    ):
+        return max(
+            requested_timeout,
+            300,
+        )
+
+    if normalized.startswith(
+        "python -m pip install"
+    ) or normalized.startswith(
+        "pip install"
+    ):
+        return max(
+            requested_timeout,
+            300,
+        )
+
+    return requested_timeout
+
 
 def run_command(
     command,
@@ -349,12 +408,29 @@ def run_command(
                 ),
             }
 
+        # -------------------------------------------------
+        # IMPORTANT WINDOWS OUTPUT FIX
+        # -------------------------------------------------
+        # Do not let Python use the local cp1252 default.
+        # CLI tools such as Playwright can emit Unicode/UTF-8
+        # output that cp1252 cannot decode. Explicit UTF-8 plus
+        # errors="replace" prevents reader-thread crashes while
+        # preserving as much terminal output as possible.
+        # -------------------------------------------------
+
+        effective_timeout = get_command_timeout(
+            command,
+            timeout,
+        )
+
         result = subprocess.run(
             args,
             cwd=working_directory,
             capture_output=True,
             text=True,
-            timeout=timeout,
+            encoding="utf-8",
+            errors="replace",
+            timeout=effective_timeout,
             shell=False,
         )
 
@@ -374,15 +450,15 @@ def run_command(
             "return_code": (
                 result.returncode
             ),
-            "stdout": (
-                result.stdout[-15000:]
+            "stdout": normalize_output(
+                result.stdout
             ),
-            "stderr": (
-                result.stderr[-15000:]
+            "stderr": normalize_output(
+                result.stderr
             ),
         }
 
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as error:
 
         return {
             "success": False,
@@ -390,9 +466,41 @@ def run_command(
             "approval_required": False,
             "command": command,
             "cwd": cwd,
+            "stdout": normalize_output(
+                getattr(
+                    error,
+                    "stdout",
+                    "",
+                )
+            ),
+            "stderr": normalize_output(
+                getattr(
+                    error,
+                    "stderr",
+                    "",
+                )
+            ),
             "error": (
                 f"Command timed out after "
-                f"{timeout} seconds."
+                f"{get_command_timeout(command, timeout)} seconds."
+            ),
+        }
+
+    except UnicodeDecodeError as error:
+
+        # This should be extremely unlikely because subprocess.run
+        # uses errors="replace", but keep an explicit guard so the
+        # terminal layer returns a controlled result rather than
+        # leaking an unhandled decoding exception.
+        return {
+            "success": False,
+            "blocked": False,
+            "approval_required": False,
+            "command": command,
+            "cwd": cwd,
+            "error": (
+                "Terminal output could not be decoded safely. "
+                f"Details: {error}"
             ),
         }
 
