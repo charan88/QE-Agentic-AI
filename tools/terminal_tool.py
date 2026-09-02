@@ -17,11 +17,14 @@ from tools.filesystem_tool import (
 SAFE_COMMAND_PREFIXES = [
     "python --version",
     "python -m py_compile",
+    "python -m compileall",
+    "python -m http.server",
     "pytest",
     "node --version",
     "npm --version",
     "npm test",
     "npx playwright test",
+    "curl.exe",
     "git status",
     "git diff",
     "git branch",
@@ -164,11 +167,38 @@ def resolve_working_directory(
 def split_command(
     command,
 ):
+    """
+    Split a command for subprocess(shell=False) on Windows.
 
-    return shlex.split(
+    shlex.split(..., posix=False) preserves surrounding quote characters.
+    When those tokens are passed directly as argv, programs such as curl can
+    receive the quotes literally. Remove one matching pair of outer quotes
+    from each token while preserving the token contents.
+    """
+
+    args = shlex.split(
         command,
         posix=False,
     )
+
+    normalized_args = []
+
+    for arg in args:
+
+        arg = str(arg)
+
+        if (
+            len(arg) >= 2
+            and arg[0] == arg[-1]
+            and arg[0] in {'"', "'"}
+        ):
+            arg = arg[1:-1]
+
+        normalized_args.append(
+            arg
+        )
+
+    return normalized_args
 
 
 # =========================================================
@@ -265,44 +295,6 @@ def normalize_output(
 # cwd may point to any explicitly approved workspace.
 # approved=True must only be supplied after user approval.
 # =========================================================
-
-def get_command_timeout(
-    command,
-    requested_timeout=60,
-):
-
-    normalized = normalize_command(
-        command
-    )
-
-    if normalized.startswith(
-        "npx playwright install"
-    ):
-        return max(
-            requested_timeout,
-            600,
-        )
-
-    if normalized.startswith(
-        "npm install"
-    ):
-        return max(
-            requested_timeout,
-            300,
-        )
-
-    if normalized.startswith(
-        "python -m pip install"
-    ) or normalized.startswith(
-        "pip install"
-    ):
-        return max(
-            requested_timeout,
-            300,
-        )
-
-    return requested_timeout
-
 
 def run_command(
     command,
@@ -418,11 +410,6 @@ def run_command(
         # preserving as much terminal output as possible.
         # -------------------------------------------------
 
-        effective_timeout = get_command_timeout(
-            command,
-            timeout,
-        )
-
         result = subprocess.run(
             args,
             cwd=working_directory,
@@ -430,7 +417,7 @@ def run_command(
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=effective_timeout,
+            timeout=timeout,
             shell=False,
         )
 
@@ -482,7 +469,7 @@ def run_command(
             ),
             "error": (
                 f"Command timed out after "
-                f"{get_command_timeout(command, timeout)} seconds."
+                f"{timeout} seconds."
             ),
         }
 

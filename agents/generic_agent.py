@@ -35,7 +35,11 @@ from tools.registry import (
     list_tools,
 )
 
-GENERIC_AGENT_VERSION = "v14-routing-rate-limit-fix"
+from tools.mcp_tool import (
+    get_enabled_mcp_aliases,
+)
+
+GENERIC_AGENT_VERSION = "v21.3-http-status-parser-fix"
 
 def extract_response_text(
     response,
@@ -1223,6 +1227,25 @@ class RunCommandArgs(
     cwd: Optional[str] = None
 
 
+class MCPListToolsArgs(
+    BaseModel
+):
+
+    server_name: str
+
+
+class MCPCallToolArgs(
+    BaseModel
+):
+
+    server_name: str
+    tool_name: str
+
+    arguments: dict = Field(
+        default_factory=dict,
+    )
+
+
 # =========================================================
 # NATIVE TOOL WRAPPERS
 # =========================================================
@@ -1346,6 +1369,42 @@ def native_run_command(
     )
 
 
+def native_mcp_list_servers():
+
+    return execute_tool(
+        "mcp_list_servers",
+        {},
+    )
+
+
+def native_mcp_list_tools(
+    server_name,
+):
+
+    return execute_tool(
+        "mcp_list_tools",
+        {
+            "server_name": server_name,
+        },
+    )
+
+
+def native_mcp_call_tool(
+    server_name,
+    tool_name,
+    arguments=None,
+):
+
+    return execute_tool(
+        "mcp_call_tool",
+        {
+            "server_name": server_name,
+            "tool_name": tool_name,
+            "arguments": arguments or {},
+        },
+    )
+
+
 # =========================================================
 # BUILD NATIVE LANGCHAIN TOOLS
 # =========================================================
@@ -1437,6 +1496,33 @@ def build_native_tools():
             ),
             args_schema=RunCommandArgs,
         ),
+        StructuredTool.from_function(
+            func=native_mcp_list_servers,
+            name="mcp_list_servers",
+            description=(
+                "List MCP servers configured in config/mcp.json that are currently enabled. "
+                "Use this before choosing a connected external service when the server name is unclear."
+            ),
+        ),
+        StructuredTool.from_function(
+            func=native_mcp_list_tools,
+            name="mcp_list_tools",
+            description=(
+                "Connect to one enabled MCP server and discover its live tool names, descriptions, "
+                "and input schemas. Server-level read-only restrictions are enforced in Python."
+            ),
+            args_schema=MCPListToolsArgs,
+        ),
+        StructuredTool.from_function(
+            func=native_mcp_call_tool,
+            name="mcp_call_tool",
+            description=(
+                "Call one live tool on an enabled MCP server by exact server and tool name. "
+                "First call mcp_list_tools for that server. Any server-level blocked tool patterns "
+                "configured in mcp.json are enforced before the remote call is made."
+            ),
+            args_schema=MCPCallToolArgs,
+        ),
     ]
 
 
@@ -1478,6 +1564,7 @@ EXECUTION_MODE_TOOL_LOOP = "tool_loop"
 # GENERIC EXECUTION MODE ROUTER
 # =========================================================
 
+
 def select_execution_mode(
     user_prompt,
     enable_tools=True,
@@ -1485,17 +1572,13 @@ def select_execution_mode(
     """
     Select the lightest execution mode that can satisfy the request.
 
-    Routing precedence is intentionally generation-first. A compound request
-    such as "create a framework, install it, run it and analyze the results"
-    must first use one-shot bulk generation instead of falling into the slow
-    iterative tool loop merely because later stages contain words such as
-    install/run/diagnose.
+    Generation routing is intentionally semantic rather than tied to a short
+    list of nouns. If the user asks to create/build/generate a complete
+    multi-file software artifact, bulk generation wins even when later clauses
+    also request install, launch, test, inspect, or analysis.
     """
 
-    prompt = str(
-        user_prompt
-        or ""
-    ).strip().lower()
+    prompt = str(user_prompt or "").strip().lower()
 
     if not prompt:
         return EXECUTION_MODE_CHAT
@@ -1528,11 +1611,7 @@ def select_execution_mode(
             flags=re.IGNORECASE,
         )
 
-    action_prompt = re.sub(
-        r"\s+",
-        " ",
-        action_prompt,
-    ).strip()
+    action_prompt = re.sub(r"\s+", " ", action_prompt).strip()
 
     generation_verbs = [
         "generate",
@@ -1544,7 +1623,9 @@ def select_execution_mode(
         "setup",
     ]
 
-    multi_file_targets = [
+    # Broad software-artifact vocabulary. This is deliberately wider than v15,
+    # but the router no longer depends on this list alone.
+    software_artifact_targets = [
         "framework",
         "project",
         "boilerplate",
@@ -1555,18 +1636,93 @@ def select_execution_mode(
         "app",
         "repository",
         "repo",
+        "website",
+        "web site",
+        "webpage",
+        "web page",
+        "frontend",
+        "front end",
+        "backend",
+        "back end",
+        "dashboard",
+        "portal",
+        "service",
+        "api",
+        "rest api",
+        "web app",
+        "web application",
+        "mobile app",
+        "desktop app",
+        "game",
+        "cli",
+        "command line tool",
+        "library",
+        "package",
+        "microservice",
+        "plugin",
+        "extension",
     ]
 
-    # Strong multi-file generation intent. This intentionally does not care
-    # whether later clauses also say install/run/analyze; generation must win.
-    has_generation_intent = (
-        any(
-            re.search(rf"\b{re.escape(verb)}\b", action_prompt)
-            for verb in generation_verbs
+    has_generation_verb = any(
+        re.search(rf"\b{re.escape(verb)}\b", action_prompt)
+        for verb in generation_verbs
+    )
+
+    has_artifact_target = any(
+        re.search(rf"\b{re.escape(target)}\b", action_prompt)
+        for target in software_artifact_targets
+    )
+
+    # Structural signals let unseen artifact nouns still route correctly.
+    structural_generation_signals = [
+        "from scratch",
+        "complete project",
+        "complete application",
+        "complete website",
+        "complete codebase",
+        "project structure",
+        "folder structure",
+        "directory structure",
+        "generate the complete",
+        "generate complete",
+        "write the complete",
+        "write all files",
+        "write the full",
+        "write it to disk",
+        "write files to disk",
+        "all required files",
+        "requirements.txt",
+        "package.json",
+        "tsconfig.json",
+        "readme.md",
+        ".gitignore",
+    ]
+
+    has_structural_signal = any(
+        signal in action_prompt
+        for signal in structural_generation_signals
+    )
+
+    has_explicit_target_path = bool(
+        re.search(r"[a-z]:\\", action_prompt, flags=re.IGNORECASE)
+    )
+
+    # A create/build request with an explicit filesystem target and evidence of
+    # several requested files is also strong multi-file generation intent.
+    file_like_mentions = len(
+        re.findall(
+            r"\b[\w.-]+\.(?:py|ts|tsx|js|jsx|html|css|json|md|toml|ini|yaml|yml|xml)\b",
+            action_prompt,
+            flags=re.IGNORECASE,
         )
-        and any(
-            re.search(rf"\b{re.escape(target)}\b", action_prompt)
-            for target in multi_file_targets
+    )
+
+    has_generation_intent = (
+        has_generation_verb
+        and (
+            has_artifact_target
+            or has_structural_signal
+            or (has_explicit_target_path and file_like_mentions >= 2)
         )
     )
 
@@ -1575,17 +1731,23 @@ def select_execution_mode(
         "continue existing",
         "continue the framework",
         "continue the project",
+        "continue the website",
+        "continue the application",
         "continue from where",
         "complete the existing",
         "complete existing",
         "complete the framework",
         "complete the project",
+        "complete the website",
+        "complete the application",
         "complete all remaining",
         "complete remaining",
         "finish the existing",
         "finish existing",
         "finish the framework",
         "finish the project",
+        "finish the website",
+        "finish the application",
         "finish remaining",
         "remaining files",
         "missing files",
@@ -1601,19 +1763,18 @@ def select_execution_mode(
         for pattern in completion_patterns
     )
 
-    # -----------------------------------------------------
-    # GENERATION / COMPLETION MUST WIN FIRST
-    # -----------------------------------------------------
+    # Requests mentioning any configured MCP server/alias must use the live
+    # MCP tool loop instead of being misclassified as local project inspection.
+    if enable_tools:
+        configured_mcp_aliases = get_enabled_mcp_aliases()
+        if any(alias in action_prompt for alias in configured_mcp_aliases):
+            return EXECUTION_MODE_TOOL_LOOP
 
     if enable_tools and has_completion_intent:
         return EXECUTION_MODE_BULK_COMPLETION
 
     if enable_tools and has_generation_intent:
         return EXECUTION_MODE_BULK_GENERATION
-
-    # -----------------------------------------------------
-    # POSITIVE ITERATIVE / MUTATING INTENT
-    # -----------------------------------------------------
 
     iterative_patterns = [
         "debug ",
@@ -1644,19 +1805,15 @@ def select_execution_mode(
         for pattern in iterative_patterns
     )
 
-    # -----------------------------------------------------
-    # EXPLICIT EXECUTION INTENT
-    # -----------------------------------------------------
-
     has_direct_execution_intent = bool(
         re.search(
-            r"^\s*(?:run|execute|start|launch)\b",
+            r"^\s*(?:run|execute|start|launch|open|serve)\b",
             action_prompt,
             flags=re.IGNORECASE,
         )
     ) or bool(
         re.search(
-            r"\bthen\s+(?:run|execute|start|launch)\b",
+            r"\bthen\s+(?:run|execute|start|launch|open|serve)\b",
             action_prompt,
             flags=re.IGNORECASE,
         )
@@ -1675,10 +1832,6 @@ def select_execution_mode(
         and has_iterative_intent
     ):
         return EXECUTION_MODE_TOOL_LOOP
-
-    # -----------------------------------------------------
-    # READ-ONLY INSPECTION
-    # -----------------------------------------------------
 
     inspection_patterns = [
         "inspect ",
@@ -1715,11 +1868,6 @@ def select_execution_mode(
         return EXECUTION_MODE_TOOL_LOOP
 
     return EXECUTION_MODE_CHAT
-
-
-# =========================================================
-# GENERIC READ-ONLY BULK INSPECTION
-# =========================================================
 
 def extract_inspection_target(
     user_prompt,
@@ -2473,12 +2621,23 @@ def collect_execution_context(
         "package.json",
         "pyproject.toml",
         "requirements.txt",
+        "pytest.ini",
+        "tox.ini",
+        "setup.cfg",
         "pom.xml",
         "build.gradle",
         "build.gradle.kts",
         "Makefile",
         "README.md",
         "readme.md",
+        # Common application entry points. Reading these makes direct
+        # execution evidence-based instead of assuming every Python project
+        # is a pytest project.
+        "main.py",
+        "app.py",
+        "run.py",
+        "server.py",
+        "manage.py",
     ]
 
     files = []
@@ -2567,202 +2726,183 @@ def plan_execution_once(
     execution_context,
 ):
     """
-    Choose the execution command using deterministic project metadata first.
+    Choose ONE safe command from the user's intent and actual project evidence.
 
-    This avoids an expensive LLM call for common project types.
-    The LLM is used only as a fallback when no safe command can be inferred.
+    Important: a Python manifest alone is not proof that pytest is the right
+    command. Tests are selected only when the request/evidence supports tests;
+    application entry points are preferred for run/start/launch requests.
     """
 
-    files = execution_context.get(
-        "files",
-        [],
-    )
-
+    files = execution_context.get("files", []) or []
     by_name = {}
 
     for item in files:
+        path = str(item.get("path", ""))
+        name = (ntpath.basename(path) or Path(path).name).lower()
+        by_name[name] = str(item.get("content", "") or "")
 
-        path = str(
-            item.get(
-                "path",
-                "",
-            )
-        )
-
-        name = (
-            ntpath.basename(
-                path
-            )
-            or Path(
-                path
-            ).name
-        ).lower()
-
-        by_name[
-            name
-        ] = str(
-            item.get(
-                "content",
-                "",
-            )
-            or ""
-        )
-
-    project_path = execution_context.get(
-        "project_path",
-        ".",
-    )
+    project_path = execution_context.get("project_path", ".")
+    prompt = str(user_prompt or "").lower()
+    tree = str(execution_context.get("tree", "") or "").lower()
 
     # -----------------------------------------------------
     # EXPLICIT USER COMMAND ALWAYS WINS
     # -----------------------------------------------------
-
-    explicit_command = extract_explicit_command(
-        user_prompt
-    )
+    explicit_command = extract_explicit_command(user_prompt)
 
     if explicit_command:
-
-        explicit_command = validate_direct_execution_command(
-            explicit_command
-        )
-
+        explicit_command = validate_direct_execution_command(explicit_command)
         return {
             "command": explicit_command,
             "cwd": project_path,
-            "reason": (
-                "The user explicitly requested this exact command."
-            ),
+            "reason": "The user explicitly requested this exact command.",
             "response": None,
             "planner": "user_explicit_command",
         }
 
+    wants_tests = any(
+        phrase in prompt
+        for phrase in [
+            "run tests", "execute tests", "run the tests", "execute the tests",
+            "test suite", "pytest", "unit tests", "integration tests",
+        ]
+    )
+
+    wants_validation = any(
+        phrase in prompt
+        for phrase in [
+            "validate", "validation", "syntax check", "syntax validation",
+            "compile check", "py_compile", "compileall",
+        ]
+    )
+
+    wants_launch = any(
+        phrase in prompt
+        for phrase in [
+            "launch", "start the", "run the app", "run the application",
+            "run the game", "start the app", "start the application",
+            "start the game", "execute the app", "execute the application",
+        ]
+    )
+
     # -----------------------------------------------------
     # NODE / NPM
     # -----------------------------------------------------
-
-    package_text = by_name.get(
-        "package.json"
-    )
+    package_text = by_name.get("package.json")
 
     if package_text:
-
         try:
+            package_data = json.loads(package_text)
+            scripts = package_data.get("scripts", {}) or {}
 
-            package_data = json.loads(
-                package_text
-            )
-
-            scripts = package_data.get(
-                "scripts",
-                {},
-            ) or {}
-
-            if isinstance(
-                scripts,
-                dict,
-            ):
-
-                # Prefer the conventional test script.
-                if str(
-                    scripts.get(
-                        "test",
-                        "",
-                    )
-                    or ""
-                ).strip():
-
+            if isinstance(scripts, dict):
+                if wants_tests and str(scripts.get("test", "") or "").strip():
                     return {
                         "command": "npm test",
                         "cwd": project_path,
-                        "reason": (
-                            "package.json defines an existing test script."
-                        ),
+                        "reason": "The request asks for tests and package.json defines a test script.",
                         "response": None,
                         "planner": "python_manifest",
                     }
 
-                # Common execution scripts, still generic.
-                for script_name in [
-                    "start",
-                    "dev",
-                    "run",
-                ]:
+                if wants_launch:
+                    for script_name in ["start", "dev", "run"]:
+                        if str(scripts.get(script_name, "") or "").strip():
+                            return {
+                                "command": f"npm run {script_name}",
+                                "cwd": project_path,
+                                "reason": f"The request asks to run/start the project and package.json defines {script_name}.",
+                                "response": None,
+                                "planner": "python_manifest",
+                            }
 
-                    if str(
-                        scripts.get(
-                            script_name,
-                            "",
-                        )
-                        or ""
-                    ).strip():
-
-                        return {
-                            "command": f"npm run {script_name}",
-                            "cwd": project_path,
-                            "reason": (
-                                f"package.json defines an existing "
-                                f"{script_name} script."
-                            ),
-                            "response": None,
-                            "planner": "python_manifest",
-                        }
-
+                # Backward-compatible default for Node projects when the user
+                # simply asks to run the project and a conventional test script
+                # is the only executable script available.
+                if str(scripts.get("test", "") or "").strip():
+                    return {
+                        "command": "npm test",
+                        "cwd": project_path,
+                        "reason": "package.json defines an existing test script.",
+                        "response": None,
+                        "planner": "python_manifest",
+                    }
         except Exception:
             pass
 
     # -----------------------------------------------------
     # PYTHON
     # -----------------------------------------------------
-
-    if (
+    python_project = (
         "pyproject.toml" in by_name
         or "requirements.txt" in by_name
-    ):
+        or any(name.endswith(".py") for name in by_name)
+        or ".py" in tree
+    )
 
-        return {
-            "command": "pytest",
-            "cwd": project_path,
-            "reason": (
-                "Python project metadata was found; pytest is the "
-                "standard non-installing test command."
-            ),
-            "response": None,
-            "planner": "python_manifest",
-        }
+    if python_project:
+        # Explicit validation intent gets a non-installing syntax validation.
+        if wants_validation and not wants_launch and not wants_tests:
+            return {
+                "command": "python -m compileall -q .",
+                "cwd": project_path,
+                "reason": "The request asks for non-interactive Python validation.",
+                "response": None,
+                "planner": "python_manifest",
+            }
+
+        # Only choose pytest when tests are actually requested and there is
+        # evidence of a pytest/test layout. Use `python -m pytest` so PATH does
+        # not need a standalone pytest executable.
+        pytest_evidence = any(
+            name in by_name
+            for name in ["pytest.ini", "tox.ini"]
+        ) or "pytest" in by_name.get("pyproject.toml", "").lower() \
+          or "pytest" in by_name.get("requirements.txt", "").lower() \
+          or "test_" in tree \
+          or "tests" in tree
+
+        if wants_tests and pytest_evidence:
+            return {
+                "command": "python -m pytest",
+                "cwd": project_path,
+                "reason": "The user asked to run tests and the project contains pytest/test evidence.",
+                "response": None,
+                "planner": "python_manifest",
+            }
+
+        # For application launch/run intent, prefer a real observed entry point.
+        if wants_launch or not wants_tests:
+            for entrypoint in ["main.py", "app.py", "run.py", "server.py"]:
+                if entrypoint in by_name or entrypoint in tree:
+                    return {
+                        "command": f"python {entrypoint}",
+                        "cwd": project_path,
+                        "reason": f"The project contains the application entry point {entrypoint}.",
+                        "response": None,
+                        "planner": "python_manifest",
+                    }
+
+        # If tests were requested but no test evidence exists, fail closed and
+        # let the LLM fallback reason from the actual files instead of guessing.
 
     # -----------------------------------------------------
-    # MAVEN
+    # MAVEN / GRADLE
     # -----------------------------------------------------
-
-    if "pom.xml" in by_name:
-
+    if "pom.xml" in by_name and wants_tests:
         return {
             "command": "mvn test",
             "cwd": project_path,
-            "reason": (
-                "pom.xml was found, so the existing Maven test lifecycle "
-                "is the appropriate execution command."
-            ),
+            "reason": "The request asks for tests and pom.xml was found.",
             "response": None,
             "planner": "python_manifest",
         }
 
-    # -----------------------------------------------------
-    # GRADLE
-    # -----------------------------------------------------
-
-    if (
-        "build.gradle" in by_name
-        or "build.gradle.kts" in by_name
-    ):
-
+    if ("build.gradle" in by_name or "build.gradle.kts" in by_name) and wants_tests:
         return {
             "command": "gradle test",
             "cwd": project_path,
-            "reason": (
-                "Gradle build metadata was found."
-            ),
+            "reason": "The request asks for tests and Gradle build metadata was found.",
             "response": None,
             "planner": "python_manifest",
         }
@@ -2770,52 +2910,46 @@ def plan_execution_once(
     # -----------------------------------------------------
     # LLM FALLBACK ONLY WHEN DETERMINISTIC PLANNING FAILS
     # -----------------------------------------------------
-
     file_sections = []
-
     for item in files:
-
         file_sections.append(
-            (
-                f"\n===== FILE: {item.get('path', '')} =====\n"
-                f"{item.get('content', '')}\n"
-                "===== END FILE =====\n"
-            )
+            f"\n===== FILE: {item.get('path', '')} =====\n"
+            f"{item.get('content', '')}\n"
+            "===== END FILE =====\n"
         )
 
     planning_prompt = f"""
 You are a lightweight software execution planner.
 
 ORIGINAL USER REQUEST:
-
 {user_prompt}
 
 TARGET PROJECT:
-
 {project_path}
 
 PROJECT TREE:
-
-{execution_context.get("tree", "")}
+{execution_context.get('tree', '')}
 
 ROOT EXECUTION FILES:
-
-{"".join(file_sections) or "None were readable."}
+{''.join(file_sections) or 'None were readable.'}
 
 Choose exactly ONE command that best satisfies the user's request using the
 project's existing environment.
 
 RULES:
-
-1. Do not install packages, browsers, dependencies, plugins, runtimes, or
-   system software unless the user explicitly requested installation.
-2. Do not create, edit, delete, or modify project files.
-3. Prefer an existing project script or standard non-installing test command.
-4. Do not use cd. The application supplies cwd separately.
-5. Do not chain commands.
-6. If evidence is insufficient, return an empty command.
-7. Return ONLY valid JSON:
-
+1. Do not install anything unless explicitly requested.
+2. Do not create, edit, delete, or modify files.
+3. Infer the command from BOTH user intent and actual project evidence.
+4. Never assume a Python project should use pytest merely because
+   requirements.txt or pyproject.toml exists.
+5. For Python test execution, prefer `python -m pytest` only when tests are
+   requested and test/pytest evidence exists.
+6. For Python application execution, prefer an observed entry point such as
+   main.py/app.py when the user asks to run/start/launch the application.
+7. For Python syntax validation, prefer `python -m compileall -q .`.
+8. Do not use cd; cwd is supplied separately. Do not chain commands.
+9. If evidence is insufficient, return an empty command.
+10. Return ONLY valid JSON:
 {{
   "command": "single command here",
   "cwd": "{project_path}",
@@ -2823,51 +2957,18 @@ RULES:
 }}
 """
 
-    response = llm.invoke(
-        planning_prompt
-    )
-
-    response_text = clean_possible_json(
-        extract_response_text(
-            response
-        )
-    )
+    response = llm.invoke(planning_prompt)
+    response_text = clean_possible_json(extract_response_text(response))
 
     try:
-
-        plan = json.loads(
-            response_text
-        )
-
+        plan = json.loads(response_text)
     except Exception as error:
-
-        raise ValueError(
-            "Execution planner returned invalid JSON: "
-            f"{error}"
-        )
+        raise ValueError(f"Execution planner returned invalid JSON: {error}")
 
     return {
-        "command": str(
-            plan.get(
-                "command",
-                "",
-            )
-            or ""
-        ).strip(),
-        "cwd": str(
-            plan.get(
-                "cwd",
-                project_path,
-            )
-            or project_path
-        ).strip(),
-        "reason": str(
-            plan.get(
-                "reason",
-                "",
-            )
-            or ""
-        ).strip(),
+        "command": str(plan.get("command", "") or "").strip(),
+        "cwd": str(plan.get("cwd", project_path) or project_path).strip(),
+        "reason": str(plan.get("reason", "") or "").strip(),
         "response": response,
         "planner": "llm_fallback",
     }
@@ -3187,31 +3288,57 @@ def extract_generation_target(
     return None
 
 
+
 def find_original_generation_request(
     chat_history,
     current_prompt,
 ):
-    """Recover the most recent generation request for a completion turn."""
+    """Recover the most recent multi-file generation request for completion."""
 
     candidates = []
 
-    for item in (
-        chat_history
-        or []
-    ):
+    generation_verbs = [
+        "generate",
+        "create",
+        "build",
+        "scaffold",
+        "develop",
+        "set up",
+        "setup",
+    ]
+
+    generation_signals = [
+        "framework",
+        "project",
+        "boilerplate",
+        "codebase",
+        "application",
+        "app",
+        "website",
+        "webpage",
+        "frontend",
+        "backend",
+        "dashboard",
+        "portal",
+        "service",
+        "api",
+        "game",
+        "from scratch",
+        "project structure",
+        "write all files",
+        "write it to disk",
+    ]
+
+    for item in (chat_history or []):
         if item.get("role") != "user":
             continue
 
-        content = str(
-            item.get("content", "")
-            or ""
-        ).strip()
-
+        content = str(item.get("content", "") or "").strip()
         lower = content.lower()
 
         if (
-            any(v in lower for v in ["generate", "create", "build", "scaffold"])
-            and any(t in lower for t in ["framework", "project", "boilerplate", "codebase", "application"])
+            any(v in lower for v in generation_verbs)
+            and any(t in lower for t in generation_signals)
         ):
             candidates.append(content)
 
@@ -3219,7 +3346,6 @@ def find_original_generation_request(
         return candidates[-1]
 
     return str(current_prompt or "")
-
 
 def verify_generated_project(
     project_root,
@@ -3325,57 +3451,967 @@ def verify_generated_project(
     }
 
 
+
 def infer_generated_project_run_command(
     manifest,
+    user_prompt="",
 ):
-    """Infer a safe run/test command from the generated manifest itself."""
+    """Infer a safe command from generated files AND the user's intent."""
 
     files = manifest.get("files", []) or []
     by_name = {}
+    relative_paths = []
 
     for item in files:
         raw_path = str(item.get("path", ""))
-        name = (
-            ntpath.basename(raw_path)
-            or Path(raw_path).name
-        ).lower()
+        name = (ntpath.basename(raw_path) or Path(raw_path).name).lower()
         by_name[name] = str(item.get("content", "") or "")
+        relative_paths.append(raw_path.replace("\\", "/").lower())
+
+    prompt = str(user_prompt or "").lower()
+    names = set(by_name)
+
+    wants_tests = any(
+        phrase in prompt
+        for phrase in [
+            "run tests", "execute tests", "run the tests", "execute the tests",
+            "test suite", "pytest", "unit tests", "integration tests",
+        ]
+    )
+
+    wants_launch = any(
+        phrase in prompt
+        for phrase in [
+            "launch the game", "start the game", "run the game",
+            "launch the app", "start the app", "run the app",
+            "launch the application", "start the application", "run the application",
+            "launch the generated", "start the generated", "run the generated",
+            "start the server", "launch the server", "run the server",
+            "start the flask server", "start flask", "run flask",
+            "start the web server", "launch the web server", "run the web server",
+            "launch the website", "open the website", "serve the website",
+            "start the website", "run the website",
+            "launch it", "start it", "run it", "open it", "serve it",
+            "launch if possible", "start if possible", "run if possible",
+        ]
+    )
 
     package_text = by_name.get("package.json")
-
     if package_text:
         try:
             package_data = json.loads(package_text)
             scripts = package_data.get("scripts", {}) or {}
-
             if isinstance(scripts, dict):
-                if str(scripts.get("test", "") or "").strip():
+                if wants_tests and str(scripts.get("test", "") or "").strip():
                     return "npm test"
-
-                for script_name in ["start", "dev", "run"]:
-                    if str(scripts.get(script_name, "") or "").strip():
-                        return f"npm run {script_name}"
+                if wants_launch:
+                    for script_name in ["start", "dev", "serve", "preview", "run"]:
+                        if str(scripts.get(script_name, "") or "").strip():
+                            return f"npm run {script_name}"
+                if str(scripts.get("test", "") or "").strip() and wants_tests:
+                    return "npm test"
         except Exception:
             pass
 
-    names = set(by_name)
-
-    if "pom.xml" in names:
+    if "pom.xml" in names and wants_tests:
         return "mvn test"
 
-    if (
-        "build.gradle" in names
-        or "build.gradle.kts" in names
-    ):
+    if ("build.gradle" in names or "build.gradle.kts" in names) and wants_tests:
         return "gradle test"
 
-    if (
+    python_project = (
         "pyproject.toml" in names
         or "requirements.txt" in names
-    ):
-        return "pytest"
+        or any(path.endswith(".py") for path in relative_paths)
+    )
+
+    if python_project:
+        pytest_evidence = (
+            "pytest.ini" in names
+            or "pytest" in by_name.get("pyproject.toml", "").lower()
+            or "pytest" in by_name.get("requirements.txt", "").lower()
+            or any(
+                "/tests/" in f"/{path}/"
+                or Path(path).name.startswith("test_")
+                or Path(path).name.endswith("_test.py")
+                for path in relative_paths
+            )
+        )
+
+        if wants_tests and pytest_evidence:
+            return "python -m pytest"
+
+        if wants_launch or not wants_tests:
+            for entrypoint in ["main.py", "app.py", "run.py", "server.py", "manage.py"]:
+                if entrypoint in names:
+                    if entrypoint == "manage.py" and (
+                        "runserver" in prompt or "django" in prompt
+                    ):
+                        return "python manage.py runserver"
+                    return f"python {entrypoint}"
+
+    # Static website. Always use a local HTTP server for launch/open requests.
+    # This avoids fragile Windows file-association / `cmd start` behavior and
+    # gives the runtime verifier a real localhost endpoint to probe.
+    if "index.html" in names and wants_launch:
+        return "python -m http.server 8000"
 
     return ""
+
+def infer_python_validation_command(
+    manifest,
+    user_prompt="",
+):
+    """Return a safe non-interactive Python validation command when requested."""
+
+    prompt = str(user_prompt or "").lower()
+    wants_validation = any(
+        phrase in prompt
+        for phrase in [
+            "validate", "validation", "syntax check", "syntax validation",
+            "non-interactive validation", "py_compile", "compileall",
+        ]
+    )
+
+    if not wants_validation:
+        return ""
+
+    files = manifest.get("files", []) or []
+    has_python = any(
+        str(item.get("path", "")).lower().endswith(".py")
+        for item in files
+        if isinstance(item, dict)
+    )
+
+    if has_python:
+        return "python -m compileall -q ."
+
+    return ""
+
+
+
+def infer_node_validation_command(
+    manifest,
+    user_prompt="",
+):
+    """Infer a finite Node validation/build command from package.json."""
+
+    prompt = str(user_prompt or "").lower()
+    wants_validation = any(
+        phrase in prompt
+        for phrase in [
+            "validate", "validation", "build", "non-interactive validation",
+            "appropriate non-interactive validation", "appropriate validation",
+            "perform a build", "run a build", "build the project",
+        ]
+    )
+
+    if not wants_validation:
+        return ""
+
+    files = manifest.get("files", []) or []
+    package_text = ""
+
+    for item in files:
+        if not isinstance(item, dict):
+            continue
+        raw_path = str(item.get("path", ""))
+        name = (ntpath.basename(raw_path) or Path(raw_path).name).lower()
+        if name == "package.json":
+            package_text = str(item.get("content", "") or "")
+            break
+
+    if not package_text:
+        return ""
+
+    try:
+        package_data = json.loads(package_text)
+    except Exception:
+        return ""
+
+    scripts = package_data.get("scripts", {}) or {}
+    if not isinstance(scripts, dict):
+        return ""
+
+    # Prefer a build because it is finite and catches import/config/compiler
+    # errors without leaving an application process running.
+    if str(scripts.get("build", "") or "").strip():
+        return "npm run build"
+
+    for script_name in ["typecheck", "check", "lint"]:
+        if str(scripts.get(script_name, "") or "").strip():
+            return f"npm run {script_name}"
+
+    return ""
+
+
+def infer_runtime_http_url(
+    manifest,
+    launch_command,
+):
+    """Infer a localhost URL from the generated runtime command/config."""
+
+    command = str(launch_command or "").strip().lower()
+    files = manifest.get("files", []) or []
+    combined_content = "\
+".join(
+        str(item.get("content", "") or "")
+        for item in files
+        if isinstance(item, dict)
+    )
+
+    # Explicit command-line port wins.
+    command_port = re.search(
+        r"(?:--port(?:=|\s+)|http\.server\s+)(\d{2,5})",
+        command,
+        flags=re.IGNORECASE,
+    )
+    if command_port:
+        return f"http://127.0.0.1:{command_port.group(1)}/"
+
+    # Common Python app.run()/uvicorn declarations.
+    content_port = re.search(
+        r"\bport\s*=\s*(\d{2,5})",
+        combined_content,
+        flags=re.IGNORECASE,
+    )
+    if content_port:
+        return f"http://127.0.0.1:{content_port.group(1)}/"
+
+    # Framework defaults are used only when the generated evidence identifies
+    # the framework/runtime. They are verification candidates, not proof.
+    lowered_content = combined_content.lower()
+
+    if "vite" in command or "vite" in lowered_content:
+        return "http://127.0.0.1:5173/"
+
+    if "streamlit run" in command:
+        return "http://127.0.0.1:8501/"
+
+    if (
+        "flask run" in command
+        or "from flask import" in lowered_content
+        or "flask(" in lowered_content
+    ):
+        return "http://127.0.0.1:5000/"
+
+    if (
+        "uvicorn " in command
+        or "fastapi(" in lowered_content
+        or "manage.py runserver" in command
+        or "python -m http.server" in command
+    ):
+        return "http://127.0.0.1:8000/"
+
+    return ""
+
+
+def command_exposes_http_service(
+    command,
+    manifest=None,
+):
+    """Return True when the launch appears to expose a local HTTP service."""
+
+    manifest = manifest or {}
+    return bool(
+        infer_runtime_http_url(
+            manifest=manifest,
+            launch_command=command,
+        )
+    )
+
+
+def verify_runtime_http_once(
+    project_root,
+    url,
+):
+    """Perform a finite real HTTP probe without another LLM request."""
+
+    url = str(url or "").strip()
+    if not url:
+        return {
+            "success": False,
+            "url": "",
+            "status_code": None,
+            "result": {},
+            "tool_record": None,
+            "error": "No runtime URL could be inferred from project evidence.",
+        }
+
+    # curl.exe ships with current Windows versions. Retry connection-refused
+    # briefly because a detached dev server may need a moment to become ready.
+    # The controlled terminal passes an argv list directly to subprocess.
+    # Keep simple curl arguments unquoted so Windows curl does not receive
+    # literal quote characters around the write-out format or URL.
+    command = (
+        'curl.exe --retry 8 --retry-delay 1 --retry-connrefused '
+        '-sS -o NUL -w %{http_code} '
+        f'{url}'
+    )
+
+    arguments = {
+        "command": command,
+        "cwd": project_root,
+        "timeout": 30,
+        "approved": False,
+    }
+
+    result = execute_tool(
+        "run_command",
+        arguments,
+    )
+
+    tool_record = {
+        "tool_name": "run_command",
+        "arguments": {
+            "command": command,
+            "cwd": project_root,
+            "timeout": 30,
+            "stage_kind": "runtime_verification",
+            "runtime_url": url,
+        },
+        "result": result,
+        "tool_engine": "python_runtime_verifier",
+    }
+
+    if (
+        isinstance(result, dict)
+        and result.get("approval_required") is True
+    ):
+        return {
+            "success": False,
+            "url": url,
+            "status_code": None,
+            "result": result,
+            "tool_record": tool_record,
+            "approval_required": True,
+            "command": command,
+            "error": "Runtime HTTP probe requires approval.",
+        }
+
+    stdout = ""
+    if isinstance(result, dict):
+        stdout = str(result.get("stdout", "") or "").strip()
+
+    status_match = re.search(r"(?<!\d)([1-5]\d{2})(?!\d)", stdout)
+    status_code = int(status_match.group(1)) if status_match else None
+
+    success = bool(
+        isinstance(result, dict)
+        and result.get("success") is True
+        and status_code is not None
+        and 200 <= status_code < 400
+    )
+
+    if success:
+        error = ""
+    elif isinstance(result, dict):
+        error = str(
+            result.get("stderr")
+            or result.get("error")
+            or result.get("message")
+            or f"HTTP probe did not return a 2xx/3xx status. stdout={stdout!r}"
+        )
+    else:
+        error = "Runtime HTTP probe returned an unexpected result."
+
+    return {
+        "success": success,
+        "url": url,
+        "status_code": status_code,
+        "result": result,
+        "tool_record": tool_record,
+        "approval_required": False,
+        "command": command,
+        "error": error,
+    }
+
+
+def is_long_running_command(
+    command,
+    manifest=None,
+    user_prompt="",
+):
+    """
+    Identify application/server/game commands that are expected to stay alive.
+
+    A long-running process must not be treated like a finite validation/test
+    command whose success requires a normal process exit.
+    """
+
+    command_text = str(command or "").strip().lower()
+    prompt = str(user_prompt or "").lower()
+    manifest = manifest or {}
+
+    files = manifest.get("files", []) or []
+    combined_content = "\n".join(
+        str(item.get("content", "") or "")
+        for item in files
+        if isinstance(item, dict)
+    ).lower()
+
+    prompt_signals = [
+        "launch the game",
+        "start the game",
+        "run the game",
+        "start the server",
+        "launch the server",
+        "run the server",
+        "start the flask server",
+        "start the web server",
+        "launch the web server",
+        "launch the application",
+        "start the application",
+        "run the application",
+        "launch the app",
+        "start the app",
+        "run the app",
+        "serve the website",
+    ]
+
+    command_signals = [
+        "flask run",
+        "uvicorn ",
+        "gunicorn ",
+        "streamlit run",
+        "python -m http.server",
+        "http.server",
+        "manage.py runserver",
+        "npm run dev",
+        "npm run start",
+        "npm start",
+    ]
+
+    framework_signals = [
+        "from flask import",
+        "flask(",
+        "fastapi(",
+        "uvicorn.run",
+        "pygame.init",
+        "while running",
+        "while True:",
+    ]
+
+    return (
+        any(signal in prompt for signal in prompt_signals)
+        or any(signal in command_text for signal in command_signals)
+        or any(signal in combined_content for signal in framework_signals)
+    )
+
+
+def build_detached_windows_command(
+    command,
+    project_root,
+):
+    """
+    Convert a long-running command into a Windows detached launch.
+
+    The current terminal tool is synchronous. Starting a child through
+    PowerShell Start-Process lets the terminal command return while the actual
+    application/server continues running.
+    """
+
+    command = str(command or "").strip()
+    project_root = str(project_root or ".").strip()
+
+    if not command:
+        return ""
+
+    # Static browser launch already returns immediately.
+    if command.lower().startswith("cmd /c start "):
+        return command
+
+    # Quote values for PowerShell single-quoted literals.
+    def ps_quote(value):
+        return str(value).replace("'", "''")
+
+    parts = command.split()
+    executable = parts[0]
+    args = parts[1:]
+
+    # `npm` is commonly a .cmd shim on Windows. Launch it through cmd.exe.
+    if executable.lower() in {"npm", "npx"}:
+        argument_text = "/c " + command
+        return (
+            'powershell -NoProfile -Command '
+            f'"Start-Process -FilePath \'cmd.exe\' '
+            f'-ArgumentList \'{ps_quote(argument_text)}\' '
+            f'-WorkingDirectory \'{ps_quote(project_root)}\'"'
+        )
+
+    argument_list = " ".join(args)
+
+    if argument_list:
+        return (
+            'powershell -NoProfile -Command '
+            f'"Start-Process -FilePath \'{ps_quote(executable)}\' '
+            f'-ArgumentList \'{ps_quote(argument_list)}\' '
+            f'-WorkingDirectory \'{ps_quote(project_root)}\'"'
+        )
+
+    return (
+        'powershell -NoProfile -Command '
+        f'"Start-Process -FilePath \'{ps_quote(executable)}\' '
+        f'-WorkingDirectory \'{ps_quote(project_root)}\'"'
+    )
+
+
+def request_requires_runtime_verification(
+    user_prompt,
+):
+    """Detect explicit requests for real post-launch HTTP/runtime checks."""
+
+    prompt = str(user_prompt or "").lower()
+
+    runtime_terms = [
+        "make real http requests",
+        "real http requests",
+        "verify the api",
+        "verify api",
+        "api request results",
+        "http status codes",
+        "health check",
+        "once the server is available",
+        "against it and verify",
+        "curl request",
+        "curl requests",
+        "post /",
+        "get /",
+        "put /",
+        "delete /",
+        "report the actual localhost url",
+        "actual localhost url",
+        "localhost url",
+        "report localhost",
+        "runtime evidence",
+        "verify the running application",
+        "verify the application is running",
+        "verify the server is running",
+        "confirm the application is running",
+        "confirm the server is running",
+    ]
+
+    return any(term in prompt for term in runtime_terms)
+
+
+def run_runtime_verification_with_tools(
+    llm,
+    user_prompt,
+    project_root,
+    initial_tools_used=None,
+):
+    """
+    Let the LLM perform the requested post-launch runtime checks using actual
+    controlled tools. This is intentionally used only AFTER deterministic bulk
+    generation/validation/launch stages have completed.
+    """
+
+    messages = [
+        SystemMessage(
+            content=(
+                "You are completing the runtime-verification stage of a "
+                "software-generation workflow. The application/server has "
+                "already been launched as a detached background process in "
+                f"the approved project directory: {project_root}\n\n"
+                "Use the available controlled tools to perform the ORIGINAL "
+                "user's requested real runtime checks. Prefer run_command for "
+                "an actual finite HTTP request to localhost and read_file only "
+                "when needed to determine an endpoint/port. A successful launch "
+                "command by itself is NOT runtime verification. Do not modify "
+                "files. Do not install dependencies. Do not simulate results. "
+                "Report only actual tool evidence. If the service is still "
+                "starting, use a finite retrying probe rather than treating the "
+                "background process as a failed command. Include the actual URL "
+                "and observed HTTP status when verified. Continue until all "
+                "explicitly requested runtime checks are completed or a real "
+                "failure blocks progress."
+            )
+        ),
+        HumanMessage(
+            content=(
+                "ORIGINAL USER REQUEST:\n\n"
+                f"{user_prompt}\n\n"
+                "The background application launch has already returned "
+                "successfully. Perform the remaining real runtime verification "
+                "steps now."
+            )
+        ),
+    ]
+
+    return invoke_with_tool_engine(
+        llm=llm,
+        messages=messages,
+        tools_enabled=True,
+        initial_tools_used=initial_tools_used,
+        require_initial_tool=True,
+    )
+
+
+
+def normalize_manifest_relative_path(
+    value,
+):
+    """Normalize a generated manifest path without touching the filesystem."""
+
+    return str(value or "").replace("\\", "/").lstrip("./")
+
+
+def component_absolute_cwd(
+    project_root,
+    relative_dir,
+):
+    """Resolve a component directory beneath project_root."""
+
+    relative_dir = normalize_manifest_relative_path(relative_dir).strip("/")
+
+    if not relative_dir:
+        return str(project_root or ".")
+
+    if re.match(r"^[A-Za-z]:\\", str(project_root or "")):
+        return ntpath.join(
+            str(project_root),
+            *relative_dir.split("/"),
+        )
+
+    return str(
+        Path(project_root)
+        / Path(relative_dir)
+    )
+
+
+def manifest_files_for_component(
+    manifest,
+    relative_dir,
+):
+    """Return manifest files that belong to one component directory."""
+
+    relative_dir = normalize_manifest_relative_path(relative_dir).strip("/")
+    prefix = f"{relative_dir}/" if relative_dir else ""
+    selected = []
+
+    for item in manifest.get("files", []) or []:
+        if not isinstance(item, dict):
+            continue
+
+        path = normalize_manifest_relative_path(item.get("path", ""))
+
+        if relative_dir:
+            if not path.startswith(prefix):
+                continue
+            component_path = path[len(prefix):]
+        else:
+            # Root component owns only root-level files. Nested manifests are
+            # discovered as separate execution units and must not contaminate it.
+            if "/" in path:
+                continue
+            component_path = path
+
+        selected.append({
+            "path": component_path,
+            "content": str(item.get("content", "") or ""),
+        })
+
+    return selected
+
+
+def discover_project_components(
+    manifest,
+):
+    """
+    Discover independently executable components from generated manifest files.
+
+    A full-stack/monorepo project may contain multiple package managers and
+    runtime roots. Each directory containing package.json, requirements.txt,
+    pyproject.toml, pom.xml, or Gradle metadata becomes an execution unit with
+    its own cwd. This removes the old assumption that project_root is always the
+    correct working directory for every command.
+    """
+
+    project_root = str(manifest.get("project_root", ".") or ".")
+    files = manifest.get("files", []) or []
+    component_map = {}
+
+    manifest_names = {
+        "package.json": "node",
+        "requirements.txt": "python",
+        "pyproject.toml": "python",
+        "pom.xml": "maven",
+        "build.gradle": "gradle",
+        "build.gradle.kts": "gradle",
+    }
+
+    for item in files:
+        if not isinstance(item, dict):
+            continue
+
+        path = normalize_manifest_relative_path(item.get("path", ""))
+        if not path:
+            continue
+
+        name = path.rsplit("/", 1)[-1].lower()
+        if name not in manifest_names:
+            continue
+
+        relative_dir = path.rsplit("/", 1)[0] if "/" in path else ""
+        key = (relative_dir.lower(), manifest_names[name])
+        component = component_map.setdefault(
+            key,
+            {
+                "type": manifest_names[name],
+                "relative_dir": relative_dir,
+                "cwd": component_absolute_cwd(project_root, relative_dir),
+                "manifest_names": set(),
+            },
+        )
+        component["manifest_names"].add(name)
+
+    # Python projects sometimes omit requirements/pyproject but still have a
+    # clear backend directory with Python entry points. Add such a component
+    # only when no Python manifest component already owns that directory.
+    python_dirs_with_entrypoints = set()
+    for item in files:
+        if not isinstance(item, dict):
+            continue
+        path = normalize_manifest_relative_path(item.get("path", ""))
+        name = path.rsplit("/", 1)[-1].lower()
+        if name not in {"main.py", "app.py", "run.py", "server.py", "manage.py"}:
+            continue
+        relative_dir = path.rsplit("/", 1)[0] if "/" in path else ""
+        python_dirs_with_entrypoints.add(relative_dir)
+
+    existing_python_dirs = {
+        item["relative_dir"].lower()
+        for item in component_map.values()
+        if item["type"] == "python"
+    }
+
+    for relative_dir in python_dirs_with_entrypoints:
+        if relative_dir.lower() in existing_python_dirs:
+            continue
+        key = (relative_dir.lower(), "python")
+        component_map[key] = {
+            "type": "python",
+            "relative_dir": relative_dir,
+            "cwd": component_absolute_cwd(project_root, relative_dir),
+            "manifest_names": set(),
+        }
+
+    components = []
+    for component in component_map.values():
+        component_manifest = {
+            "project_root": component["cwd"],
+            "files": manifest_files_for_component(
+                manifest,
+                component["relative_dir"],
+            ),
+        }
+        component["manifest"] = component_manifest
+        component["name"] = (
+            component["relative_dir"].replace("/", "\\")
+            or "root"
+        )
+        components.append(component)
+
+    # Backend/service components before frontend components makes full-stack
+    # startup deterministic: API first, then UI.
+    def sort_key(component):
+        relative = component.get("relative_dir", "").lower()
+        ctype = component.get("type", "")
+        backend_hint = any(token in relative for token in ["backend", "server", "api"])
+        frontend_hint = any(token in relative for token in ["frontend", "client", "web", "ui"])
+        if backend_hint:
+            priority = 0
+        elif ctype == "python":
+            priority = 1
+        elif frontend_hint:
+            priority = 3
+        else:
+            priority = 2
+        return (priority, relative, ctype)
+
+    return sorted(components, key=sort_key)
+
+
+def infer_component_node_scripts(
+    component,
+):
+    """Parse package.json scripts for a discovered Node component."""
+
+    for item in component.get("manifest", {}).get("files", []) or []:
+        if normalize_manifest_relative_path(item.get("path", "")).lower() != "package.json":
+            continue
+        try:
+            payload = json.loads(str(item.get("content", "") or ""))
+        except Exception:
+            return {}
+        scripts = payload.get("scripts", {}) or {}
+        return scripts if isinstance(scripts, dict) else {}
+
+    return {}
+
+
+def infer_python_component_launch_command(
+    component,
+    user_prompt="",
+):
+    """Infer a Python application command from files inside one component."""
+
+    files = component.get("manifest", {}).get("files", []) or []
+    by_path = {
+        normalize_manifest_relative_path(item.get("path", "")): str(item.get("content", "") or "")
+        for item in files
+        if isinstance(item, dict)
+    }
+
+    # FastAPI: find the actual module that defines a FastAPI object and launch
+    # it with uvicorn. This works for app.py, main.py, app/main.py, etc.
+    for path, content in by_path.items():
+        if not path.lower().endswith(".py"):
+            continue
+        if "fastapi(" not in content.lower():
+            continue
+        app_match = re.search(r"(?m)^\s*([A-Za-z_]\w*)\s*=\s*FastAPI\s*\(", content)
+        if not app_match:
+            continue
+        module = path[:-3].replace("/", ".")
+        return f"python -m uvicorn {module}:{app_match.group(1)} --host 127.0.0.1 --port 8000"
+
+    # Flask projects commonly launch their observed app entry point directly.
+    for preferred in ["app.py", "main.py", "run.py", "server.py"]:
+        content = by_path.get(preferred)
+        if content and ("flask(" in content.lower() or "from flask import" in content.lower()):
+            return f"python {preferred}"
+
+    if "manage.py" in by_path:
+        return "python manage.py runserver 127.0.0.1:8000"
+
+    for preferred in ["main.py", "app.py", "run.py", "server.py"]:
+        if preferred in by_path:
+            return f"python {preferred}"
+
+    return ""
+
+
+def infer_component_launch_command(
+    component,
+    user_prompt="",
+):
+    """Infer the launch command for one independently executable component."""
+
+    ctype = component.get("type")
+
+    if ctype == "node":
+        scripts = infer_component_node_scripts(component)
+        for script_name in ["dev", "start", "serve", "preview", "run"]:
+            if str(scripts.get(script_name, "") or "").strip():
+                return f"npm run {script_name}"
+        return ""
+
+    if ctype == "python":
+        return infer_python_component_launch_command(component, user_prompt)
+
+    return ""
+
+
+def infer_component_validation_commands(
+    component,
+    user_prompt="",
+):
+    """Return finite validation commands for one component."""
+
+    prompt = str(user_prompt or "").lower()
+    commands = []
+    wants_validation = any(
+        phrase in prompt
+        for phrase in [
+            "validate", "validation", "build", "non-interactive validation",
+            "appropriate non-interactive validation", "appropriate validation",
+            "build the react frontend", "perform a build", "run a build",
+        ]
+    )
+
+    if not wants_validation:
+        return commands
+
+    if component.get("type") == "python":
+        if any(
+            str(item.get("path", "")).lower().endswith(".py")
+            for item in component.get("manifest", {}).get("files", []) or []
+            if isinstance(item, dict)
+        ):
+            commands.append("python -m compileall -q .")
+        return commands
+
+    if component.get("type") == "node":
+        scripts = infer_component_node_scripts(component)
+        if str(scripts.get("build", "") or "").strip():
+            commands.append("npm run build")
+        else:
+            for script_name in ["typecheck", "check", "lint"]:
+                if str(scripts.get(script_name, "") or "").strip():
+                    commands.append(f"npm run {script_name}")
+                    break
+
+    return commands
+
+
+def infer_component_health_url(
+    component,
+    launch_command,
+    user_prompt="",
+):
+    """Infer the best health URL for a specific running component."""
+
+    base_url = infer_runtime_http_url(
+        manifest=component.get("manifest", {}),
+        launch_command=launch_command,
+    )
+
+    if not base_url:
+        return ""
+
+    prompt = str(user_prompt or "")
+    ctype = component.get("type", "")
+    relative = str(component.get("relative_dir", "") or "").lower()
+
+    # Prefer an explicitly requested health endpoint for backend/API services.
+    backend_like = (
+        ctype == "python"
+        or any(token in relative for token in ["backend", "server", "api"])
+    )
+
+    if backend_like:
+        health_match = re.search(
+            r"(?i)(?:GET\s+)?(?P<path>/[A-Za-z0-9_./{}-]*health[A-Za-z0-9_./{}-]*)",
+            prompt,
+        )
+        if health_match:
+            health_path = health_match.group("path").rstrip(".,;:)")
+            return base_url.rstrip("/") + health_path
+
+    return base_url
+
+
+def request_has_extended_runtime_checks(
+    user_prompt,
+):
+    """Detect integration/API checks that go beyond simple reachability."""
+
+    prompt = str(user_prompt or "").lower()
+    signals = [
+        "perform real api requests",
+        "make real http requests",
+        "create an issue",
+        "list issues",
+        "update the issue",
+        "delete the issue",
+        "verify the deleted",
+        "crud",
+        "post /",
+        "put /",
+        "delete /",
+    ]
+    return any(signal in prompt for signal in signals)
 
 
 def build_compound_post_generation_stages(
@@ -3383,23 +4419,17 @@ def build_compound_post_generation_stages(
     manifest,
 ):
     """
-    Build a small deterministic post-generation plan from explicit user intent.
+    Build an evidence-based multi-component execution plan.
 
-    The planner stays generic. Technology-specific commands are used only when
-    the user explicitly asked for that technology's setup action.
+    v19 treats each nested package/runtime manifest as its own execution unit.
+    Every stage carries an explicit cwd, so monorepos/full-stack projects no
+    longer attempt Node/Python commands from the repository root by default.
     """
 
     prompt = str(user_prompt or "").lower()
+    project_root = str(manifest.get("project_root", ".") or ".")
     stages = []
-
-    files = manifest.get("files", []) or []
-    names = {
-        (
-            ntpath.basename(str(item.get("path", "")))
-            or Path(str(item.get("path", ""))).name
-        ).lower()
-        for item in files
-    }
+    components = discover_project_components(manifest)
 
     wants_dependency_install = any(
         phrase in prompt
@@ -3410,26 +4440,51 @@ def build_compound_post_generation_stages(
             "install the project's existing npm dependencies",
             "install npm dependencies",
             "install existing dependencies",
+            "dependency installation is required",
+            "dependencies need installation",
+            "if dependency installation is required",
+            "frontend dependencies require installation",
+            "backend dependencies require installation",
+            "install required frontend dependencies",
+            "install required backend dependencies",
         ]
     )
 
+    # -----------------------------------------------------
+    # DEPENDENCIES: one install stage per component
+    # -----------------------------------------------------
     if wants_dependency_install:
-        if "package.json" in names:
-            stages.append(
-                {
+        for component in components:
+            ctype = component.get("type")
+            cwd = component.get("cwd", project_root)
+            manifests = component.get("manifest_names", set())
+
+            if ctype == "node" and "package.json" in manifests:
+                stages.append({
                     "kind": "command",
                     "command": "npm install",
-                    "reason": "Install dependencies declared by package.json.",
-                }
-            )
-        elif "requirements.txt" in names:
-            stages.append(
-                {
-                    "kind": "command",
-                    "command": "python -m pip install -r requirements.txt",
-                    "reason": "Install dependencies declared by requirements.txt.",
-                }
-            )
+                    "cwd": cwd,
+                    "component": component.get("name", "node"),
+                    "reason": "Install dependencies declared by this component's package.json.",
+                })
+
+            elif ctype == "python":
+                if "requirements.txt" in manifests:
+                    stages.append({
+                        "kind": "command",
+                        "command": "python -m pip install -r requirements.txt",
+                        "cwd": cwd,
+                        "component": component.get("name", "python"),
+                        "reason": "Install dependencies declared by this component's requirements.txt.",
+                    })
+                elif "pyproject.toml" in manifests:
+                    stages.append({
+                        "kind": "command",
+                        "command": "python -m pip install .",
+                        "cwd": cwd,
+                        "component": component.get("name", "python"),
+                        "reason": "Install dependencies declared by this component's pyproject.toml.",
+                    })
 
     wants_playwright_browsers = (
         "playwright" in prompt
@@ -3438,45 +4493,233 @@ def build_compound_post_generation_stages(
     )
 
     if wants_playwright_browsers:
-        stages.append(
-            {
-                "kind": "command",
-                "command": "npx playwright install",
-                "reason": "Install the Playwright browsers explicitly requested by the user.",
-            }
+        playwright_component = next(
+            (
+                component
+                for component in components
+                if component.get("type") == "node"
+                and "playwright" in "\n".join(
+                    str(item.get("content", "") or "").lower()
+                    for item in component.get("manifest", {}).get("files", []) or []
+                    if isinstance(item, dict)
+                )
+            ),
+            None,
         )
+        stages.append({
+            "kind": "command",
+            "command": "npx playwright install",
+            "cwd": (playwright_component or {}).get("cwd", project_root),
+            "component": (playwright_component or {}).get("name", "root"),
+            "reason": "Install the Playwright browsers explicitly requested by the user.",
+        })
+
+    # -----------------------------------------------------
+    # FINITE VALIDATION/BUILD PER COMPONENT
+    # -----------------------------------------------------
+    for component in components:
+        for validation_command in infer_component_validation_commands(
+            component,
+            user_prompt,
+        ):
+            stages.append({
+                "kind": "validation",
+                "command": validation_command,
+                "cwd": component.get("cwd", project_root),
+                "component": component.get("name", "root"),
+                "reason": "Perform finite validation/build in the component that owns its manifest.",
+            })
 
     wants_execution = any(
         phrase in prompt
         for phrase in [
-            "run the complete test suite",
-            "run the full test suite",
-            "run the test suite",
-            "run tests",
-            "execute tests",
-            "then run",
-            "after generating",
+            "run the complete test suite", "run the full test suite",
+            "run the test suite", "run tests", "execute tests", "then run",
+            "execute the framework", "execute the project", "launch the game",
+            "start the game", "run the game", "launch the app", "start the app",
+            "run the app", "launch the application", "start the application",
+            "run the application", "start the server", "launch the server",
+            "run the server", "start the flask server", "start the fastapi backend",
+            "start the backend", "start the frontend", "start the react",
+            "start the web server", "launch the web server", "launch the website",
+            "open the website", "serve the website", "start the website",
+            "run the website", "launch it", "start it", "run it", "open it",
+            "serve it", "launch if possible", "start if possible", "run if possible",
         ]
-    ) and any(
-        token in prompt
-        for token in ["run", "execute"]
     )
 
-    if wants_execution:
-        run_command = infer_generated_project_run_command(
-            manifest
-        )
+    # -----------------------------------------------------
+    # LAUNCH EACH RUNNABLE COMPONENT, VERIFY EACH HTTP SERVICE
+    # -----------------------------------------------------
+    launched_components = 0
 
-        if run_command:
-            stages.append(
-                {
-                    "kind": "execution",
-                    "command": run_command,
-                    "reason": "Execute the generated project's existing test/run script.",
-                }
+    if wants_execution:
+        for component in components:
+            launch_command = infer_component_launch_command(
+                component,
+                user_prompt,
+            )
+            if not launch_command:
+                continue
+
+            launched_components += 1
+            cwd = component.get("cwd", project_root)
+            component_name = component.get("name", "root")
+            long_running = is_long_running_command(
+                command=launch_command,
+                manifest=component.get("manifest", {}),
+                user_prompt=user_prompt,
             )
 
+            if long_running:
+                stages.append({
+                    "kind": "background_process",
+                    "command": launch_command,
+                    "cwd": cwd,
+                    "component": component_name,
+                    "reason": "Launch this component as an independent long-running process.",
+                })
+
+                runtime_url = infer_component_health_url(
+                    component,
+                    launch_command,
+                    user_prompt,
+                )
+
+                if runtime_url:
+                    stages.append({
+                        "kind": "runtime_verification",
+                        "command": "",
+                        "cwd": cwd,
+                        "component": component_name,
+                        "url": runtime_url,
+                        "launch_command": launch_command,
+                        "reason": "Verify this detached HTTP component is reachable before continuing.",
+                    })
+            else:
+                stages.append({
+                    "kind": "execution",
+                    "command": launch_command,
+                    "cwd": cwd,
+                    "component": component_name,
+                    "reason": "Execute this finite generated component.",
+                })
+
+        if launched_components == 0:
+            # Backward-compatible fallback for single-root projects that do not
+            # expose a standard component manifest.
+            run_command = infer_generated_project_run_command(
+                manifest=manifest,
+                user_prompt=user_prompt,
+            )
+            if run_command:
+                if is_long_running_command(run_command, manifest, user_prompt):
+                    stages.append({
+                        "kind": "background_process",
+                        "command": run_command,
+                        "cwd": project_root,
+                        "component": "root",
+                        "reason": "Launch the root project as a long-running process.",
+                    })
+                    runtime_url = infer_runtime_http_url(manifest, run_command)
+                    if runtime_url:
+                        stages.append({
+                            "kind": "runtime_verification",
+                            "command": "",
+                            "cwd": project_root,
+                            "component": "root",
+                            "url": runtime_url,
+                            "launch_command": run_command,
+                            "reason": "Verify the root HTTP application is reachable.",
+                        })
+                else:
+                    stages.append({
+                        "kind": "execution",
+                        "command": run_command,
+                        "cwd": project_root,
+                        "component": "root",
+                        "reason": "Execute the generated root project.",
+                    })
+            else:
+                stages.append({
+                    "kind": "unsupported",
+                    "command": "",
+                    "cwd": project_root,
+                    "reason": "Execution was requested, but no safe runnable component could be inferred.",
+                })
+
+    # After all independently launched components are healthy, perform any
+    # explicitly requested cross-component/API workflow (CRUD, etc.) using real
+    # tools. This stage does not replace the deterministic per-service probes.
+    if request_has_extended_runtime_checks(user_prompt):
+        if any(stage.get("kind") == "background_process" for stage in stages):
+            stages.append({
+                "kind": "runtime_verification_tools",
+                "command": "",
+                "cwd": project_root,
+                "component": "integration",
+                "reason": "Perform the user's requested real cross-component/API runtime checks.",
+            })
+        else:
+            stages.append({
+                "kind": "unsupported",
+                "command": "",
+                "cwd": project_root,
+                "reason": "Extended runtime checks were requested, but no background services were launched.",
+            })
+
     return stages
+
+def format_compound_command_failure(command, command_result):
+    """Return a deterministic failure message without spending another LLM call."""
+
+    result = command_result if isinstance(command_result, dict) else {}
+    error = (
+        result.get("error")
+        or result.get("stderr")
+        or result.get("message")
+        or "The command did not report success."
+    )
+    exit_code = result.get("returncode", result.get("exit_code"))
+    timed_out = bool(result.get("timed_out") or result.get("timeout"))
+
+    details = [f"Command failed: {command}"]
+    if exit_code is not None:
+        details.append(f"Exit code: {exit_code}")
+    if timed_out:
+        details.append("The finite command timed out.")
+    if error:
+        details.append(f"Error: {error}")
+
+    return "\n".join(details)
+
+
+def _successful_runtime_urls_from_tools(
+    tools_used,
+):
+    """Collect evidence-backed runtime URLs from successful HTTP probes."""
+
+    urls = []
+    for item in tools_used or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("tool_engine") != "python_runtime_verifier":
+            continue
+        result = item.get("result")
+        arguments = item.get("arguments", {}) or {}
+        if not isinstance(result, dict) or result.get("success") is not True:
+            continue
+        stdout = str(result.get("stdout", "") or "").strip()
+        match = re.search(r"(?<!\d)([1-5]\d{2})(?!\d)", stdout)
+        if not match:
+            continue
+        status = int(match.group(1))
+        if not 200 <= status < 400:
+            continue
+        url = str(arguments.get("runtime_url", "") or "").strip()
+        if url and (url, status) not in urls:
+            urls.append((url, status))
+    return urls
 
 
 def continue_compound_workflow(
@@ -3488,106 +4731,286 @@ def continue_compound_workflow(
     tools_used=None,
     approved_tool_result=None,
 ):
-    """Continue a compound generation workflow across approval boundaries."""
+    """
+    Continue a compound workflow across approvals using stage-specific cwd.
 
-    accumulated_tools = list(
-        tools_used
-        or []
-    )
+    v19 treats each stage as an independently located execution unit. A
+    successful runtime probe advances to the next stage instead of prematurely
+    ending the whole workflow, which is required for multi-service projects.
+    """
 
-    current_index = int(
-        stage_index
-        or 0
-    )
+    accumulated_tools = list(tools_used or [])
+    current_index = int(stage_index or 0)
 
     if approved_tool_result is not None:
         if current_index <= 0:
-            raise ValueError(
-                "Compound workflow resume state is invalid."
-            )
+            raise ValueError("Compound workflow resume state is invalid.")
 
         previous_stage = stages[current_index - 1]
+        previous_cwd = str(previous_stage.get("cwd", project_root) or project_root)
+        previous_command = str(previous_stage.get("executed_command") or previous_stage.get("command", "") or "")
 
-        accumulated_tools.append(
-            {
-                "tool_name": "run_command",
-                "arguments": {
-                    "command": previous_stage.get("command", ""),
-                    "cwd": project_root,
-                    "approved": True,
-                },
-                "result": approved_tool_result,
-                "tool_engine": "python_compound_orchestrator",
-            }
-        )
+        accumulated_tools.append({
+            "tool_name": "run_command",
+            "arguments": {
+                "command": previous_command,
+                "cwd": previous_cwd,
+                "approved": True,
+                "stage_kind": previous_stage.get("kind", "command"),
+                "component": previous_stage.get("component", "root"),
+            },
+            "result": approved_tool_result,
+            "tool_engine": "python_compound_orchestrator",
+        })
 
         if (
             not isinstance(approved_tool_result, dict)
             or approved_tool_result.get("success") is not True
         ):
-            summary = summarize_execution_once(
-                llm=llm,
-                user_prompt=user_prompt,
-                execution_plan={
-                    "command": previous_stage.get("command", ""),
-                    "cwd": project_root,
-                    "reason": previous_stage.get("reason", ""),
-                },
-                command_result=approved_tool_result,
-            )
-
             return {
-                "response": extract_response_text(summary),
+                "response": format_compound_command_failure(
+                    previous_command,
+                    approved_tool_result,
+                ),
                 "tools_used": accumulated_tools,
                 "pending_approval": None,
-                "summary_response": summary,
+                "summary_response": None,
                 "completed": False,
             }
 
     while current_index < len(stages):
         stage = stages[current_index]
-        command = validate_direct_execution_command(
-            stage.get("command", "")
-        )
+        kind = str(stage.get("kind", "command") or "command")
+        stage_cwd = str(stage.get("cwd", project_root) or project_root)
+        component_name = str(stage.get("component", "root") or "root")
+
+        if kind == "unsupported":
+            return {
+                "response": (
+                    "The project generation/verification stages completed, but "
+                    "the requested workflow is not fully complete:\n\n"
+                    f"{stage.get('reason', 'A required stage could not be planned safely.')}"
+                ),
+                "tools_used": accumulated_tools,
+                "pending_approval": None,
+                "summary_response": None,
+                "completed": False,
+            }
+
+        if kind == "runtime_verification":
+            runtime_url = str(stage.get("url", "") or "").strip()
+
+            if runtime_url:
+                probe = verify_runtime_http_once(
+                    project_root=stage_cwd,
+                    url=runtime_url,
+                )
+
+                if probe.get("tool_record"):
+                    record = dict(probe.get("tool_record"))
+                    record.setdefault("arguments", {})["component"] = component_name
+                    accumulated_tools.append(record)
+
+                if probe.get("approval_required"):
+                    return {
+                        "response": (
+                            "The runtime HTTP verification command needs your "
+                            f"approval: {probe.get('command', '')}"
+                        ),
+                        "tools_used": accumulated_tools,
+                        "pending_approval": {
+                            "type": "command",
+                            "command": probe.get("command", ""),
+                            "cwd": stage_cwd,
+                            "resume_state": {
+                                "mode": "compound_runtime_probe",
+                                "user_prompt": user_prompt,
+                                "project_root": project_root,
+                                "stages": stages,
+                                "stage_index": current_index + 1,
+                                "tools_used": accumulated_tools,
+                                "runtime_url": runtime_url,
+                                "command": probe.get("command", ""),
+                                "cwd": stage_cwd,
+                                "component": component_name,
+                            },
+                        },
+                        "summary_response": None,
+                        "completed": False,
+                    }
+
+                if not probe.get("success"):
+                    return {
+                        "response": (
+                            f"Runtime verification failed for component `{component_name}`.\n\n"
+                            f"Expected URL: {runtime_url}\n"
+                            f"Working directory: {stage_cwd}\n"
+                            f"Verification error: {probe.get('error', 'Unknown error')}"
+                        ),
+                        "tools_used": accumulated_tools,
+                        "pending_approval": None,
+                        "summary_response": None,
+                        "completed": False,
+                    }
+
+                # Important v19 behavior: one healthy service is not the end of
+                # a multi-service workflow. Advance to the next stage.
+                current_index += 1
+                continue
+
+            # No deterministic URL: require real tool evidence from the LLM tool
+            # engine, but continue afterward rather than declaring global success.
+            baseline_tool_count = len(accumulated_tools)
+            runtime_result = run_runtime_verification_with_tools(
+                llm=llm,
+                user_prompt=user_prompt,
+                project_root=stage_cwd,
+                initial_tools_used=accumulated_tools,
+            )
+
+            runtime_tools = runtime_result.get("tools_used", accumulated_tools)
+            pending = runtime_result.get("pending_approval")
+
+            if pending:
+                return {
+                    "response": extract_response_text(runtime_result.get("response")),
+                    "tools_used": runtime_tools,
+                    "pending_approval": pending,
+                    "summary_response": runtime_result.get("response"),
+                    "completed": False,
+                }
+
+            new_runtime_tools = runtime_tools[baseline_tool_count:]
+            successful_runtime_command = any(
+                isinstance(item, dict)
+                and item.get("tool_name") == "run_command"
+                and isinstance(item.get("result"), dict)
+                and item.get("result", {}).get("success") is True
+                for item in new_runtime_tools
+            )
+
+            if not successful_runtime_command:
+                response_obj = runtime_result.get("response")
+                return {
+                    "response": (
+                        extract_response_text(response_obj)
+                        + "\n\nRuntime verification did not produce a successful real command result."
+                    ).strip(),
+                    "tools_used": runtime_tools,
+                    "pending_approval": None,
+                    "summary_response": response_obj,
+                    "completed": False,
+                }
+
+            accumulated_tools = list(runtime_tools)
+            current_index += 1
+            continue
+
+        if kind == "runtime_verification_tools":
+            baseline_tool_count = len(accumulated_tools)
+            runtime_result = run_runtime_verification_with_tools(
+                llm=llm,
+                user_prompt=user_prompt,
+                project_root=stage_cwd,
+                initial_tools_used=accumulated_tools,
+            )
+            runtime_tools = runtime_result.get("tools_used", accumulated_tools)
+            pending = runtime_result.get("pending_approval")
+
+            if pending:
+                return {
+                    "response": extract_response_text(runtime_result.get("response")),
+                    "tools_used": runtime_tools,
+                    "pending_approval": pending,
+                    "summary_response": runtime_result.get("response"),
+                    "completed": False,
+                }
+
+            new_runtime_tools = runtime_tools[baseline_tool_count:]
+            successful_runtime_command = any(
+                isinstance(item, dict)
+                and item.get("tool_name") == "run_command"
+                and isinstance(item.get("result"), dict)
+                and item.get("result", {}).get("success") is True
+                for item in new_runtime_tools
+            )
+
+            response_obj = runtime_result.get("response")
+            if not successful_runtime_command:
+                return {
+                    "response": (
+                        extract_response_text(response_obj)
+                        + "\n\nThe requested integration/runtime verification did not produce successful real command evidence."
+                    ).strip(),
+                    "tools_used": runtime_tools,
+                    "pending_approval": None,
+                    "summary_response": response_obj,
+                    "completed": False,
+                }
+
+            accumulated_tools = list(runtime_tools)
+            current_index += 1
+            continue
+
+        original_command = str(stage.get("command", "") or "").strip()
+
+        if kind == "background_process":
+            command = build_detached_windows_command(
+                command=original_command,
+                project_root=stage_cwd,
+            )
+        else:
+            command = validate_direct_execution_command(original_command)
+
+        if not command:
+            return {
+                "response": (
+                    "A required post-generation stage could not determine a "
+                    "safe command, so the workflow stopped without claiming success."
+                ),
+                "tools_used": accumulated_tools,
+                "pending_approval": None,
+                "summary_response": None,
+                "completed": False,
+            }
+
+        command = validate_direct_execution_command(command)
+        stage["executed_command"] = command
 
         arguments = {
             "command": command,
-            "cwd": project_root,
+            "cwd": stage_cwd,
             "timeout": 120,
             "approved": False,
         }
 
-        result = execute_tool(
-            "run_command",
-            arguments,
-        )
+        result = execute_tool("run_command", arguments)
 
-        accumulated_tools.append(
-            {
-                "tool_name": "run_command",
-                "arguments": {
-                    "command": command,
-                    "cwd": project_root,
-                    "timeout": 120,
-                },
-                "result": result,
-                "tool_engine": "python_compound_orchestrator",
-            }
-        )
+        accumulated_tools.append({
+            "tool_name": "run_command",
+            "arguments": {
+                "command": command,
+                "cwd": stage_cwd,
+                "timeout": 120,
+                "original_command": original_command,
+                "stage_kind": kind,
+                "component": component_name,
+            },
+            "result": result,
+            "tool_engine": "python_compound_orchestrator",
+        })
 
-        if (
-            isinstance(result, dict)
-            and result.get("approval_required") is True
-        ):
+        if isinstance(result, dict) and result.get("approval_required") is True:
             return {
                 "response": (
-                    f"The next required command needs your approval: {command}"
+                    f"The next required command needs your approval: {command}\n\n"
+                    f"Component: {component_name}\nWorking directory: {stage_cwd}"
                 ),
                 "tools_used": accumulated_tools,
                 "pending_approval": {
                     "type": "command",
                     "command": command,
-                    "cwd": project_root,
+                    "cwd": stage_cwd,
                     "resume_state": {
                         "mode": "compound_generation",
                         "user_prompt": user_prompt,
@@ -3600,47 +5023,31 @@ def continue_compound_workflow(
                 "completed": False,
             }
 
-        if (
-            not isinstance(result, dict)
-            or result.get("success") is not True
-        ):
-            summary = summarize_execution_once(
-                llm=llm,
-                user_prompt=user_prompt,
-                execution_plan={
-                    "command": command,
-                    "cwd": project_root,
-                    "reason": stage.get("reason", ""),
-                },
-                command_result=result,
-            )
-
+        if not isinstance(result, dict) or result.get("success") is not True:
             return {
-                "response": extract_response_text(summary),
+                "response": (
+                    f"Component: {component_name}\nWorking directory: {stage_cwd}\n"
+                    + format_compound_command_failure(command, result)
+                ),
                 "tools_used": accumulated_tools,
                 "pending_approval": None,
-                "summary_response": summary,
+                "summary_response": None,
                 "completed": False,
             }
 
-        if stage.get("kind") == "execution":
+        if kind == "execution":
             summary = summarize_execution_once(
                 llm=llm,
                 user_prompt=user_prompt,
                 execution_plan={
                     "command": command,
-                    "cwd": project_root,
+                    "cwd": stage_cwd,
                     "reason": stage.get("reason", ""),
                 },
                 command_result=result,
             )
-
-            response_text = extract_response_text(
-                summary
-            )
-
+            response_text = extract_response_text(summary)
             current_index += 1
-
             if current_index >= len(stages):
                 return {
                     "response": response_text,
@@ -3649,17 +5056,31 @@ def continue_compound_workflow(
                     "summary_response": summary,
                     "completed": True,
                 }
+            continue
 
         current_index += 1
 
+    verified_urls = _successful_runtime_urls_from_tools(accumulated_tools)
+    if verified_urls:
+        url_lines = "\n".join(
+            f"- {url} (HTTP {status})"
+            for url, status in verified_urls
+        )
+        response = (
+            "All requested post-generation stages completed successfully.\n\n"
+            "Verified runtime endpoints:\n"
+            f"{url_lines}"
+        )
+    else:
+        response = "All requested post-generation stages completed successfully."
+
     return {
-        "response": "All requested post-generation stages completed successfully.",
+        "response": response,
         "tools_used": accumulated_tools,
         "pending_approval": None,
         "summary_response": None,
         "completed": True,
     }
-
 
 def generate_project_completion_manifest(
     llm,
@@ -4259,6 +5680,18 @@ TOOL_DESCRIPTIONS = {
         "explicitly approved external workspace. "
         'Arguments: {"query": "text", "path": "."}'
     ),
+    "mcp_list_servers": (
+        "List enabled external MCP servers from config/mcp.json."
+    ),
+    "mcp_list_tools": (
+        "Connect to an enabled MCP server and list its live tool names, descriptions, "
+        "and input schemas. Arguments: {\"server_name\": \"groww\"}"
+    ),
+    "mcp_call_tool": (
+        "Call one live MCP tool after discovering its exact schema. Server-level safety "
+        "rules in mcp.json are enforced by Python before execution. "
+        "Arguments: {\"server_name\": \"groww\", \"tool_name\": \"...\", \"arguments\": {}}"
+    ),
     "run_command": (
         "Run a command through the controlled terminal tool. "
         "Use cwd to run commands inside a specific approved workspace. "
@@ -4332,6 +5765,19 @@ def should_enable_tools(
         "create a project",
         "build project",
         "build a project",
+        "create website",
+        "build website",
+        "generate website",
+        "create webpage",
+        "build webpage",
+        "create app",
+        "build app",
+        "create application",
+        "build application",
+        "create api",
+        "build api",
+        "create game",
+        "build game",
         "create folder",
         "create directory",
         "write file",
@@ -4348,9 +5794,12 @@ def should_enable_tools(
         "playwright install",
     ]
 
-    return any(
-        term in prompt
-        for term in tool_terms
+    configured_mcp_aliases = get_enabled_mcp_aliases()
+
+    return (
+        any(term in prompt for term in tool_terms)
+        or "mcp" in prompt
+        or any(alias in prompt for alias in configured_mcp_aliases)
     )
 
 
@@ -4665,7 +6114,8 @@ def invoke_with_native_tools(
                         content=(
                             "The ORIGINAL user request requires interaction "
                             "with the actual filesystem, repository, approved "
-                            "workspace, or terminal. Use one of the native tools "
+                            "workspace, terminal, connected account, or MCP service. "
+                            "Use one of the native tools "
                             "available to you instead of giving manual commands "
                             "or saying you cannot access the local machine. "
                             "If no available tool can perform the request, only "
@@ -5080,7 +6530,7 @@ def invoke_with_tools(
                             "Your previous response did not use a tool.\n\n"
                             "The ORIGINAL user request requires interaction "
                             "with the actual filesystem, repository, approved "
-                            "workspace, or terminal.\n\n"
+                            "workspace, terminal, connected account, or MCP service.\n\n"
                             "You DO have controlled local tools available "
                             "through this application.\n\n"
                             "Do not tell the user to perform the filesystem "
@@ -5316,6 +6766,80 @@ def resume_generic_agent(
             "response": result.get("response", ""),
             "runtime_model": runtime_model,
             "tools_used": result.get("tools_used", []),
+            "tools_enabled": True,
+            "pending_approval": result.get("pending_approval"),
+            "tool_engine": "python_compound_orchestrator",
+        }
+
+    # -----------------------------------------------------
+    # DETERMINISTIC RUNTIME PROBE RESUME
+    # -----------------------------------------------------
+
+    if mode == "compound_runtime_probe":
+
+        runtime_url = str(resume_state.get("runtime_url", "") or "").strip()
+        accumulated_tools = list(previous_tools_used)
+        stage_cwd = str(resume_state.get("cwd", resume_state.get("project_root", ".")) or ".")
+        component_name = str(resume_state.get("component", "root") or "root")
+
+        stdout = ""
+        if isinstance(approved_tool_result, dict):
+            stdout = str(approved_tool_result.get("stdout", "") or "").strip()
+
+        status_match = re.search(r"(?<!\d)([1-5]\d{2})(?!\d)", stdout)
+        status_code = int(status_match.group(1)) if status_match else None
+        probe_success = bool(
+            isinstance(approved_tool_result, dict)
+            and approved_tool_result.get("success") is True
+            and status_code is not None
+            and 200 <= status_code < 400
+        )
+
+        accumulated_tools.append({
+            "tool_name": "run_command",
+            "arguments": {
+                "command": resume_state.get("command", "runtime HTTP probe"),
+                "cwd": stage_cwd,
+                "approved": True,
+                "stage_kind": "runtime_verification",
+                "runtime_url": runtime_url,
+                "component": component_name,
+            },
+            "result": approved_tool_result,
+            "tool_engine": "python_runtime_verifier",
+        })
+
+        if not probe_success:
+            return {
+                "response": (
+                    f"Runtime verification failed for component `{component_name}`.\n\n"
+                    f"Expected URL: {runtime_url}\n"
+                    f"Actual result: {serialize_tool_result(approved_tool_result)}"
+                ),
+                "runtime_model": "Deterministic Runtime Verifier",
+                "tools_used": accumulated_tools,
+                "tools_enabled": True,
+                "pending_approval": None,
+                "tool_engine": "python_runtime_verifier",
+            }
+
+        # Continue all remaining stages (for example the second service and
+        # integration checks) instead of treating one successful probe as the
+        # completion of the full workflow.
+        result = continue_compound_workflow(
+            llm=llm,
+            user_prompt=str(resume_state.get("user_prompt", "") or ""),
+            project_root=str(resume_state.get("project_root", ".") or "."),
+            stages=list(resume_state.get("stages", []) or []),
+            stage_index=int(resume_state.get("stage_index", 0) or 0),
+            tools_used=accumulated_tools,
+            approved_tool_result=None,
+        )
+
+        return {
+            "response": result.get("response", ""),
+            "runtime_model": "Deterministic Runtime Verifier",
+            "tools_used": result.get("tools_used", accumulated_tools),
             "tools_enabled": True,
             "pending_approval": result.get("pending_approval"),
             "tool_engine": "python_compound_orchestrator",
@@ -5892,6 +7416,9 @@ SOURCE: {source}
     if (
         execution_mode
         in {
+            EXECUTION_MODE_BULK_GENERATION,
+            EXECUTION_MODE_BULK_COMPLETION,
+            EXECUTION_MODE_BULK_INSPECTION,
             EXECUTION_MODE_DIRECT_EXECUTION,
             EXECUTION_MODE_TOOL_LOOP,
         }
@@ -6580,7 +8107,16 @@ SOURCE: {source}
             "repository_tree or list_directory can perform the inspection.\n"
             "15. run_command already accepts cwd. When running npm, Playwright, "
             "pytest, or another project command, pass the approved project "
-            "directory directly as cwd. Never run cd before the command.\n\n"
+            "directory directly as cwd. Never run cd before the command.\n"
+            "16. For connected-service questions, use mcp_list_servers when needed, "
+            "then mcp_list_tools for the selected server before mcp_call_tool. Never "
+            "invent external account, portfolio, repository, browser, or service data.\n"
+            "17. MCP permissions are configured per server in config/mcp.json. When a "
+            "server is read_only, never attempt a tool that changes remote state. The "
+            "Python MCP adapter enforces blocked tool patterns before remote execution.\n"
+            "18. For financial portfolio analysis obtained through an MCP server, "
+            "distinguish observed account data from calculated metrics and interpretation, "
+            "and do not represent analysis as guaranteed investment advice.\n\n"
             "AVAILABLE TOOLS:\n"
             f"{build_tool_instructions()}\n\n"
             "Use the model's native tool-calling mechanism whenever it is "
