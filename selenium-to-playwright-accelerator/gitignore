@@ -1,0 +1,69 @@
+# .gitignore for selenium-to-playwright-accelerator
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg
+*.egg-info/
+dist/
+build/
+*.dist-info/
+*.spec
+*.sdist
+*.egg
+*.whl
+*.cache
+*.pycache/
+
+# Virtual environments
+venv/
+env/
+.venv/
+ENV/
+env.bak/
+venv.bak/
+
+# IDE / Editors
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+.Trashes
+
+# Generated output
+output/
+migrated/
+generated/
+*.generated.*
+
+# Playwright
+playwright-report/
+*.log
+
+# LangChain / LangGraph
+*.langgraph/
+*.langchain/
+
+# Logs
+*.log
+
+# Cache
+*.tmp
+*.bak
+
+# Docker
+docker-compose.override.yml
+docker-compose.yml
+
+# Poetry / pipenv
+poetry.lock
+Pipfile.lock
+
+# Environment files (example kept)
+.env.example

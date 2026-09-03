@@ -1,0 +1,71 @@
+# Selenium-to-Playwright Migration Accelerator Configuration
+
+# --- Repository Paths ---
+repositories:
+  source:
+    path: "./selenium-source"
+    read_only: true
+  output:
+    path: "./playwright-output"
+    create_if_missing: true
+
+# --- LLM Provider (OpenRouter) ---
+llm:
+  provider: "openrouter"
+  base_url: "https://openrouter.ai/api/v1"
+  model: "anthropic/claude-3.5-sonnet"
+  api_key_env: "OPENROUTER_API_KEY"
+  temperature: 0.3
+  max_tokens: 4096
+  timeout_seconds: 120
+
+# --- Migration Classification ---
+migration:
+  classifications: ["RETAIN", "MIGRATE", "REBUILD", "RETIRE"]
+  default_classification: "MIGRATE"
+
+# --- Healing Configuration ---
+healing:
+  max_retries: 3
+  human_approval_required: true
+  approval_gate:
+    enabled: true
+    timeout_minutes: 60
+    default_action_on_timeout: "skip"
+
+# --- Validation Configuration ---
+validation:
+  flow: ["generate", "compile_lint", "execute", "validate"]
+  final_status_authority: "validation_agent"
+  pass_criteria:
+    compilation: true
+    lint_clean: true
+    execution_pass: true
+    behavioral_equivalence: true
+  behavioral_equivalence:
+    enabled: true
+    method: "structured_intent_comparison"
+    require_executable_evidence: true
+    llm_comparison_fallback: true
+    unverified_equivalence_reporting: true
+    legacy_intent_source: "./selenium-source"
+    generated_intent_source: "./playwright-output"
+
+# --- Playwright MCP / CLI ---
+playwright:
+  mcp:
+    enabled: true
+    server_command: ["npx", "-y", "@anthropic/mcp-playwright"]
+    inspector_timeout_seconds: 30
+  cli:
+    test_command: ["npx", "playwright", "test"]
+    compile_command: ["npx", "tsc", "--noEmit"]
+    lint_command: ["npx", "eslint", "."]
+    browser: "chromium"
+    headless: true
+
+# --- Logging ---
+logging:
+  level: "INFO"
+  format: "%(asctime)s [%(name)s] %(levelname)s: %(message)s"
+  output: "./logs/migration.log"

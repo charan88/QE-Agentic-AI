@@ -113,6 +113,9 @@ elif provider == "Groq":
 
     model_options = [
         "openai/gpt-oss-120b",
+        "qwen/qwen3.6-27b",
+        "qwen/qwen3.8-27b",
+        "openai/gpt-oss-20b",
     ]
 
 
