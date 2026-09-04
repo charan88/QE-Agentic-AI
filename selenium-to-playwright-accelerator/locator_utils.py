@@ -101,10 +101,10 @@ def map_locator_to_playwright(
         return "locator", f'{locator_value.lower()}'
     
     elif locator_type == "linkText":
-        return "getByRole", f'Link, {name=escape_quotes(locator_value)}'
+        return "getByRole", f'{{ name: "{escape_quotes(locator_value)}" }}'
     
     elif locator_type == "partialLinkText":
-        return "getByRole", f'Link, {name:/.*' + re.escape(locator_value) + '.*/}'
+        return "getByRole", '{ name: /.*' + re.escape(locator_value) + '.*/ }'
     
     elif locator_type == "xpath":
         return "locator", f'xpath={convert_xpath_to_playwright(locator_value)}'

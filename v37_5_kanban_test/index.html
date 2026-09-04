@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f7f8fc">
+  <title>FlowBoard — Product Workspace</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">Flow<span>Board</span></span>
+        <button class="icon-button sidebar-toggle" id="sidebarToggle" aria-label="Collapse navigation" title="Collapse navigation">‹</button>
+      </div>
+      <div class="workspace-picker">
+        <span class="workspace-icon">P</span>
+        <span class="workspace-copy"><strong>Product Team</strong><small>Enterprise workspace</small></span>
+        <span class="chevron">⌄</span>
+      </div>
+      <nav class="main-nav">
+        <p class="nav-label">Workspace</p>
+        <a class="nav-link active" href="#board"><span>▦</span><span>Board</span></a>
+        <a class="nav-link" href="#timeline"><span>◷</span><span>Timeline</span><em>Soon</em></a>
+        <a class="nav-link" href="#inbox"><span>□</span><span>Inbox</span><b>4</b></a>
+        <p class="nav-label">Manage</p>
+        <a class="nav-link" href="#team"><span>♙</span><span>Team</span></a>
+        <a class="nav-link" href="#reports"><span>◒</span><span>Reports</span></a>
+        <a class="nav-link" href="#settings"><span>⚙</span><span>Settings</span></a>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="upgrade-card"><strong>Unlock your team's flow</strong><p>Get advanced reports and unlimited projects.</p><button type="button">Explore Pro <span>→</span></button></div>
+        <button class="profile-link" type="button"><span class="avatar avatar-indigo">OC</span><span><strong>Olivia Carter</strong><small>Administrator</small></span><span class="more">•••</span></button>
+      </div>
+    </aside>
+
+    <main class="main-content" id="board">
+      <header class="topbar">
+        <button class="mobile-menu icon-button" id="mobileMenu" aria-label="Open navigation">☰</button>
+        <div class="breadcrumbs"><span>Projects</span><b>/</b><strong>Website Redesign</strong></div>
+        <div class="top-actions">
+          <label class="global-search"><span aria-hidden="true">⌕</span><input id="searchInput" type="search" placeholder="Search tasks..." aria-label="Search tasks"></label>
+          <button class="top-icon icon-button" type="button" aria-label="Help">?</button>
+          <button class="top-icon notification-button icon-button" type="button" aria-label="Notifications"><span>♧</span><i></i></button>
+          <button class="header-avatar avatar avatar-indigo" type="button" aria-label="Open profile">OC</button>
+        </div>
+      </header>
+
+      <section class="page-heading">
+        <div><div class="eyebrow">PROJECT / PRODUCT</div><h1>Website Redesign <span class="private-pill">Private</span></h1><p>Plan, track, and deliver exceptional experiences together.</p></div>
+        <div class="heading-actions"><button class="secondary-button" id="resetDemo" type="button">↻ <span>Reset demo</span></button><button class="primary-button" id="addTaskButton" type="button">＋ <span>Add task</span></button></div>
+      </section>
+
+      <section class="summary-grid" aria-label="Project summary">
+        <article class="summary-card"><div class="summary-icon blue">▦</div><div><span>Total tasks</span><strong id="totalCount">0</strong><small><b class="up">↑ 12%</b> vs last week</small></div></article>
+        <article class="summary-card"><div class="summary-icon purple">◷</div><div><span>In progress</span><strong id="progressCount">0</strong><small><b class="neutral">—</b> active tasks</small></div></article>
+        <article class="summary-card"><div class="summary-icon green">✓</div><div><span>Completed</span><strong id="completedCount">0</strong><small><b class="up">↑ 8%</b> this week</small></div></article>
+        <article class="summary-card"><div class="summary-icon orange">!</div><div><span>Overdue</span><strong id="overdueCount">0</strong><small><b class="neutral">Due</b> attention needed</small></div></article>
+      </section>
+
+      <section class="board-toolbar" aria-label="Board filters">
+        <div class="view-tabs"><button class="view-tab active" type="button">▦ Board</button><button class="view-tab" type="button">☷ List</button></div>
+        <div class="filters">
+          <label><span class="filter-label">Priority</span><select id="priorityFilter"><option value="all">All priorities</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+          <label><span class="filter-label">Assignee</span><select id="assigneeFilter"><option value="all">All assignees</option></select></label>
+          <label><span class="filter-label">Status</span><select id="statusFilter"><option value="all">All statuses</option><option value="backlog">Backlog</option><option value="todo">To Do</option><option value="progress">In Progress</option><option value="review">Review</option><option value="done">Done</option></select></label>
+          <button class="clear-filters" id="clearFilters" type="button">Clear</button>
+        </div>
+      </section>
+
+      <section class="kanban-board" id="kanbanBoard" aria-label="Kanban board">
+        <div class="kanban-column" data-status="backlog"><div class="column-header"><div><span class="column-dot dot-gray"></span><h2>Backlog</h2><span class="column-count">0</span></div><button class="column-menu" aria-label="Backlog options">•••</button></div><div class="task-list" id="backlogTasks"></div><button class="quick-add" data-add-status="backlog">＋ Add task</button></div>
+        <div class="kanban-column" data-status="todo"><div class="column-header"><div><span class="column-dot dot-blue"></span><h2>To Do</h2><span class="column-count">0</span></div><button class="column-menu" aria-label="To Do options">•••</button></div><div class="task-list" id="todoTasks"></div><button class="quick-add" data-add-status="todo">＋ Add task</button></div>
+        <div class="kanban-column" data-status="progress"><div class="column-header"><div><span class="column-dot dot-purple"></span><h2>In Progress</h2><span class="column-count">0</span></div><button class="column-menu" aria-label="In Progress options">•••</button></div><div class="task-list" id="progressTasks"></div><button class="quick-add" data-add-status="progress">＋ Add task</button></div>
+        <div class="kanban-column" data-status="review"><div class="column-header"><div><span class="column-dot dot-orange"></span><h2>Review</h2><span class="column-count">0</span></div><button class="column-menu" aria-label="Review options">•••</button></div><div class="task-list" id="reviewTasks"></div><button class="quick-add" data-add-status="review">＋ Add task</button></div>
+        <div class="kanban-column" data-status="done"><div class="column-header"><div><span class="column-dot dot-green"></span><h2>Done</h2><span class="column-count">0</span></div><button class="column-menu" aria-label="Done options">•••</button></div><div class="task-list" id="doneTasks"></div><button class="quick-add" data-add-status="done">＋ Add task</button></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="modal" id="taskModal" aria-labelledby="modalTitle">
+    <form id="taskForm" method="dialog">
+      <div class="modal-header"><div><span class="eyebrow">TASK DETAILS</span><h2 id="modalTitle">Create a task</h2></div><button class="close-button" type="button" data-close-modal aria-label="Close">×</button></div>
+      <input type="hidden" id="taskId">
+      <div class="form-field full"><label for="taskTitle">Task title <span>*</span></label><input id="taskTitle" required maxlength="120" placeholder="e.g. Create responsive navigation"></div>
+      <div class="form-field full"><label for="taskDescription">Description</label><textarea id="taskDescription" rows="4" maxlength="500" placeholder="Add context, goals, or useful links..."></textarea></div>
+      <div class="form-grid">
+        <div class="form-field"><label for="taskPriority">Priority</label><select id="taskPriority"><option value="critical">Critical</option><option value="high">High</option><option value="medium" selected>Medium</option><option value="low">Low</option></select></div>
+        <div class="form-field"><label for="taskStatus">Status</label><select id="taskStatus"><option value="backlog">Backlog</option><option value="todo" selected>To Do</option><option value="progress">In Progress</option><option value="review">Review</option><option value="done">Done</option></select></div>
+        <div class="form-field"><label for="taskAssignee">Assignee</label><select id="taskAssignee"></select></div>
+        <div class="form-field"><label for="taskDue">Due date</label><input id="taskDue" type="date"></div>
+      </div>
+      <div class="modal-footer"><button class="secondary-button" type="button" data-close-modal>Cancel</button><button class="primary-button" type="submit">Save task</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="modal confirm-modal" id="confirmModal">
+    <div class="confirm-icon">!</div><h2>Delete this task?</h2><p>This action cannot be undone. The task will be permanently removed from this board.</p><div class="modal-footer"><button class="secondary-button" type="button" data-close-modal>Cancel</button><button class="danger-button" id="confirmDelete" type="button">Delete task</button></div>
+  </dialog>
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+  <script src="script.js"></script>
+</body>
+</html>

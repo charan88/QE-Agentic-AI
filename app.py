@@ -74,6 +74,7 @@ provider_options = [
     "OpenRouter",
     "Google Gemini",
     "Groq",
+    "OpenAI",
 ]
 
 saved_provider = st.session_state.get(
@@ -116,6 +117,12 @@ elif provider == "Groq":
         "qwen/qwen3.6-27b",
         "qwen/qwen3.8-27b",
         "openai/gpt-oss-20b",
+    ]
+
+elif provider == "OpenAI":
+
+    model_options = [
+        "gpt-5.6-luna",
     ]
 
 

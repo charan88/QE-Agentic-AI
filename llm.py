@@ -70,6 +70,29 @@ def create_groq_llm():
 
 
 # =========================================================
+# OPENAI
+# =========================================================
+
+def create_openai_llm():
+
+    if not settings.OPENAI_API_KEY:
+        raise ValueError(
+            "OPENAI_API_KEY is missing in .env"
+        )
+
+    if not settings.OPENAI_MODEL:
+        raise ValueError(
+            "OPENAI_MODEL is missing in .env"
+        )
+
+    return ChatOpenAI(
+        model=settings.OPENAI_MODEL,
+        api_key=settings.OPENAI_API_KEY,
+        temperature=0,
+    )
+
+
+# =========================================================
 # GET LLM
 # =========================================================
 
@@ -154,6 +177,39 @@ def get_llm(
             api_key=settings.GROQ_API_KEY,
             base_url="https://api.groq.com/openai/v1",
             temperature=0,
+        )
+
+
+    # -----------------------------------------------------
+    # OPENAI
+    # -----------------------------------------------------
+
+    if provider in [
+        "openai",
+        "openai api",
+    ]:
+
+        if not settings.OPENAI_API_KEY:
+            raise ValueError(
+                "OPENAI_API_KEY is missing in .env"
+            )
+
+        if not (
+            model
+            or settings.OPENAI_MODEL
+        ):
+            raise ValueError(
+                "OPENAI_MODEL is missing in .env"
+            )
+
+        return ChatOpenAI(
+            model=(
+                model
+                or settings.OPENAI_MODEL
+            ),
+            api_key=settings.OPENAI_API_KEY,
+            temperature=0,
+            use_responses_api=True,
         )
 
 

@@ -1,289 +1,68 @@
 # Selenium-to-Playwright Migration Accelerator
 
-An enterprise-grade, agentic AI migration engine designed to automatically assess, transform, validate, and heal legacy Selenium (Java/Python/C#) test suites into modern, idiomatic Playwright (TypeScript) automation frameworks.
+This repository contains the Python migration utilities and a runnable Playwright TypeScript output for the two sample Selenium tests.
 
-Powered by **LangGraph**, **LangChain**, **OpenRouter LLM Integration**, and the **Playwright Model Context Protocol (MCP)**, this accelerator guarantees deterministic compilation, strict validation, human-in-the-loop governance, and behavioural equivalence verification without altering the legacy source repository.
+## Migrated suite
 
----
+- `sample_selenium_tests/test_login.java` -> `tests/login.spec.ts`
+- `sample_selenium_tests/test_search.java` -> `tests/search.spec.ts`
+- Shared page objects: `pages/login.page.ts` and `pages/search.page.ts`
+- Browser configuration: `playwright.config.ts`
+- TypeScript configuration: `tsconfig.json`
 
-## Key Capabilities
+The migrated tests preserve the original login scenarios and search scenarios while using Playwright locators, auto-waiting, and web-first assertions. The application URLs remain configurable because the search sample's `example.com/search` endpoint is an application placeholder.
 
-- **Read-Only Source Guarantee**: The original Selenium repository is treated as strictly read-only. All generated Playwright projects, configuration files, and transformed tests are written into a completely isolated output directory.
-- **4-Tier Portfolio Classification**: Categorizes legacy test assets into `RETAIN`, `MIGRATE`, `REBUILD`, or `RETIRE` based on test health, flake rates, dependency complexity, and modern automation compatibility.
-- **Playwright MCP Integration**: Uses the Playwright Model Context Protocol (MCP) server for live-browser element inspection, real-time selector validation, and accessibility tree verification.
-- **Strict Validation & Healing Loop**:
-  - Deterministic compilation, linting, and execution via Playwright CLI/Test.
-  - Failures trigger Evidence Collection (DOM snapshots, console logs, trace files) $\rightarrow$ Root Cause Analysis (RCA) $\rightarrow$ Healing Recommendations.
-  - **Human-in-the-Loop Approval Gate**: Requires explicit human approval before any healing code modifications are applied.
-  - **Authoritative Validation Rule**: The Healing Agent cannot declare success. Only the Validation Agent can mark a test as `PASS`.
-- **Behavioural Equivalence Engine**: Evaluates equivalence by comparing structured legacy intent/actions/assertions against generated Playwright intent/actions/assertions and live execution observations—not solely by LLM consensus.
-- **Configurable LLM Backends**: Uses OpenRouter to seamlessly switch between Anthropic Claude 3.5 Sonnet, OpenAI GPT-4o, or local/open-source models.
+## Run the Playwright suite
 
----
+Prerequisites: Node.js 18+ and an approved, locally installed Playwright dependency.
 
-## Architecture & Workflow
+```powershell
+npm install
+npx playwright install chromium
+npm run typecheck
+npm test
+```
+
+Do not run the install commands in restricted environments without approval. Useful configuration variables are:
 
 ```text
-               +-------------------------------------------------------+
-               |              Selenium Repository (READ-ONLY)         |
-               +-------------------------------------------------------+
-                                           |
-                                           v
-                        +-------------------------------------+
-                        |     Discovery & Assessment Agent    |
-                        | (Classify: RETAIN/MIGRATE/REBUILD)  |
-                        +-------------------------------------+
-                                           |
-                                           v
-                        +-------------------------------------+
-                        |      Planning & Mapping Agent       |
-                        +-------------------------------------+
-                                           |
-                                           v
-                        +-------------------------------------+
-                        |     Transformation Agent            |
-                        |   (Java/Selenium -> TS/Playwright)  |
-                        +-------------------------------------+
-                                           |
-                                           v
-                        +-------------------------------------+
-                        |   Playwright Framework Generator    |
-                        +-------------------------------------+
-                                           |
-                                           v
-+-----------------------------------------------------------------------------------+
-| VALIDATION & HEALING LOOP                                                         |
-|                                                                                   |
-|    +--------------------+                                                         |
-|    |  Compile & Lint    |                                                         |
-|    +--------------------+                                                         |
-|              |                                                                    |
-|              v                                                                    |
-|    +--------------------+       PASS       +---------------------------------+    |
-|    | Playwright Test Exec| ---------------> | Equivalence Verification Agent  |    |
-|    +--------------------+                  +---------------------------------+    |
-|              |                                             |                      |
-|         FAIL |                                             v                      |
-|              v                                     [ FINAL PASS / FAIL ]          |
-|    +--------------------+                                                         |
-|    | Evidence Collection|                                                         |
-|    |      & RCA         |                                                         |
-|    +--------------------+                                                         |
-|              |                                                                    |
-|              v                                                                    |
-|    +--------------------+                                                         |
-|    | Healing Recommender|                                                         |
-|    +--------------------+                                                         |
-|              |                                                                    |
-|              v                                                                    |
-|    +--------------------+                                                         |
-|    | HUMAN APPROVAL GATE| (Required before applying code changes)                 |
-|    +--------------------+                                                         |
-|              | Approved                                                           |
-|              v                                                                    |
-|    +--------------------+                                                         |
-|    |   Controlled Fix   | ---> (Loop back to Compile & Lint, max retries applied) |
-|    +--------------------+                                                         |
-+-----------------------------------------------------------------------------------+
+BASE_URL=https://the-internet.herokuapp.com
+SEARCH_BASE_URL=https://example.com
+TEST_USERNAME=tomsmith
+TEST_PASSWORD=SuperSecretPassword!
+HEADLESS=true
+
+`BASE_URL` is used by the login suite. `SEARCH_BASE_URL` is the origin for the
+legacy search URL (`/search`); the Selenium sample points to `example.com`,
+which is a placeholder and must be replaced with the real application endpoint
+when that application is available.
 ```
 
----
+To run only the login migration:
 
-## Directory Structure
+```powershell
+npx playwright test tests/login.spec.ts
+```
+
+## Python utilities
+
+The Python accelerator uses a flat package layout. Its source repository is read-only by convention and generated Playwright files are kept separately.
+
+```powershell
+python -m compileall -q agents core orchestration services utils cli.py migration_state.py locator_utils.py
+python -m pytest -q
+python cli.py --phase validate --config config/config.yaml
+```
+
+No Selenium dependency is required for the migrated Playwright project. Selenium Java files under `sample_selenium_tests` are retained as migration input and are not executed by Playwright.
+
+## Layout
 
 ```text
-selenium-to-playwright-accelerator/
-├── config/
-│   └── config.yaml              # App configuration (paths, retries, thresholds)
-├── core/
-│   └── migration_state.py       # Pydantic schemas for LangGraph shared state
-├── agents/
-│   ├── discovery_agent.py       # Source repo analysis & portfolio classification
-│   ├── assessment_agent.py      # Flakiness, locator, & dependency assessment
-│   ├── planning_agent.py        # Transformation sequence & timeline planner
-│   ├── transformation_agent.py  # Code translator (Java/Selenium -> TS/Playwright)
-│   ├── locator_intelligence.py  # Playwright MCP integration for live DOM validation
-│   ├── framework_generator.py   # Generates standard Playwright TS directory structure
-│   ├── validation_agent.py      # Compiler/test executor & authoritative validator
-│   ├── healing_agent.py         # RCA and repair recommendation engine
-│   └── equivalence_agent.py     # Intent, action, and outcome verification
-├── orchestration/
-│   └── orchestrator.py          # LangGraph state machine graph setup & runner
-├── utils/
-│   ├── mcp_client.py            # Model Context Protocol client for Playwright
-│   ├── cli_runner.py            # Subprocess runner for npx playwright test / tsc
-│   └── logger.py                # Structured logging utility
-├── .env.example                 # Environment variables template
-├── .gitignore
-├── pyproject.toml               # Python project dependencies & package spec
-└── README.md                    # Project documentation
+pages/                  Page objects for migrated tests
+tests/*.spec.ts         Playwright migration tests
+tests/test_*.py         Installation-independent Python smoke tests
+sample_selenium_tests/  Read-only migration inputs
+agents/, services/      Python migration accelerator components
+core/, orchestration/   Shared models and orchestration
 ```
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- **Python**: `^3.11`
-- **Node.js**: `^18.0.0` or `^20.0.0`
-- **npm** / **npx**
-- **OpenRouter API Key** (or direct OpenAI/Anthropic keys)
-
-### Installation
-
-1. **Clone the Accelerator Repository**:
-   ```bash
-   git clone https://github.com/your-org/selenium-to-playwright-accelerator.git
-   cd selenium-to-playwright-accelerator
-   ```
-
-2. **Set Up Python Virtual Environment**:
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install --upgrade pip
-   pip install -e .
-   ```
-
-3. **Install Node.js & Playwright Dependencies**:
-   ```bash
-   npm install -g @playwright/test typescript
-   npx playwright install --with-deps chromium
-   ```
-
-4. **Environment Setup**:
-   Copy `.env.example` to `.env` and fill in your API credentials and path configurations:
-   ```bash
-   cp .env.example .env
-   ```
-
----
-
-## Configuration
-
-Configuration is managed via environment variables (`.env`) and `config/config.yaml`.
-
-### Example `.env`
-
-```env
-OPENROUTER_API_KEY=sk-or-v1-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-LLM_MODEL=anthropic/claude-3.5-sonnet
-SELENIUM_REPO_PATH=/abs/path/to/legacy-selenium-repo
-OUTPUT_REPO_PATH=/abs/path/to/generated-playwright-repo
-MAX_HEALING_RETRIES=3
-HUMAN_APPROVAL_REQUIRED=true
-PLAYWRIGHT_MCP_ENABLED=true
-```
-
-### Example `config/config.yaml`
-
-```yaml
-llm:
-  provider: "openrouter"
-  model: "anthropic/claude-3.5-sonnet"
-  temperature: 0.1
-
-migration:
-  source_language: "java"
-  target_language: "typescript"
-  classification_rules:
-    min_locators_valid: 0.7
-    retire_unused_days: 180
-
-healing:
-  max_retries: 3
-  require_human_approval: true
-  auto_apply_high_confidence: false
-
-playwright:
-  timeout_ms: 30000
-  headless: true
-  browser: "chromium"
-```
-
----
-
-## Usage
-
-### Run the Full Migration Workflow
-
-Execute the LangGraph orchestrator against your target legacy repository:
-
-```bash
-python -m orchestration.orchestrator --config config/config.yaml
-```
-
-### Run Specific Migration Steps
-
-You can target specific phases using CLI flags:
-
-- **Assessment & Discovery Only**:
-  ```bash
-  python -m orchestration.orchestrator --phase discovery
-  ```
-- **Transform Specific Test Suite**:
-  ```bash
-  python -m orchestration.orchestrator --phase transform --test-file LoginPageTest.java
-  ```
-- **Validate & Heal Output Repo**:
-  ```bash
-  python -m orchestration.orchestrator --phase validate
-  ```
-
----
-
-## Human-in-the-Loop Approval Gate
-
-When a transformed test fails execution during validation:
-
-1. The **Evidence Collection Agent** gathers traces, execution logs, and DOM snapshots.
-2. The **Healing Agent** analyzes the root cause and generates a proposed code fix.
-3. If `HUMAN_APPROVAL_REQUIRED=true`, execution pauses and prints the proposed repair:
-
-```text
-================================================================================
-[HUMAN APPROVAL REQUIRED] Healing Recommendation
---------------------------------------------------------------------------------
-Test File: tests/e2e/login.spec.ts
-Error: Locator Timeout Error - Element '#submit-btn-legacy' not found
-Proposed Fix:
-  - Replace: page.locator('#submit-btn-legacy')
-  + With:    page.getByRole('button', { name: 'Sign In' })
-
-Confidence Score: 0.94
-Reasoning: Live MCP DOM inspection confirmed '#submit-btn-legacy' was replaced by an accessible button.
-
-Do you approve this fix? [y/N]:
-================================================================================
-```
-
-4. Upon approval (`y`), the fix is applied and control is returned to the **Validation Agent** for authoritative re-testing.
-
----
-
-## Behavioural Equivalence Standard
-
-The Migration Accelerator verifies that transformed tests match legacy intent through a tri-part comparison:
-
-1. **Intent Matching**: Maps legacy `@Test` / `@Given-When-Then` semantic goals to Playwright test goals.
-2. **Action Sequence Matrix**: Verifies that every click, input, navigation, and frame interaction in Selenium has an equivalent step in Playwright.
-3. **Execution Observation Matching**: Compares DOM network calls, console events, and final state assertions from actual test execution runs.
-
-Any discrepancies or unverified assertions are logged in `migration-report.json`.
-
----
-
-## Verification & Testing
-
-To run the unit and integration tests for the accelerator itself:
-
-```bash
-pytest tests/
-```
-
----
-
-## License
-
-This project is licensed under the Apache 2.0 License. See `LICENSE` for details.

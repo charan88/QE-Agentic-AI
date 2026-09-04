@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="SpendWise personal finance dashboard">
+  <title>SpendWise — Personal Finance Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <a class="brand" href="#" aria-label="SpendWise dashboard">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>Spend<span>Wise</span></span>
+      </a>
+      <nav class="main-nav">
+        <a class="nav-link active" href="#overview" aria-current="page">
+          <span class="nav-icon" aria-hidden="true">⌂</span> Overview
+        </a>
+        <a class="nav-link" href="#transactions">
+          <span class="nav-icon" aria-hidden="true">↔</span> Transactions
+        </a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-tip">
+          <span class="tip-icon" aria-hidden="true">✦</span>
+          <strong>Small steps add up</strong>
+          <p>Reviewing your spending regularly helps you stay on track.</p>
+        </div>
+        <p class="sidebar-footer">© <span id="copyright-year"></span> SpendWise</p>
+      </div>
+    </aside>
+
+    <main class="main-content" id="overview">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Personal finance</p>
+          <h1 id="month-title">Your overview</h1>
+          <p class="welcome">Here’s your financial snapshot for this month.</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="icon-button theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Toggle theme">
+            <span class="theme-icon" aria-hidden="true">☾</span>
+          </button>
+          <div class="avatar" aria-label="Signed in as Jordan Lee">JL</div>
+        </div>
+      </header>
+
+      <section class="summary-grid" aria-label="Financial summary">
+        <article class="summary-card balance-card">
+          <div class="card-heading"><span>Total balance</span><span class="card-icon blue" aria-hidden="true">⌁</span></div>
+          <strong class="metric" id="balance-value">$0.00</strong>
+          <p class="metric-note"><span class="trend up" aria-hidden="true">↗</span> Available after expenses</p>
+        </article>
+        <article class="summary-card">
+          <div class="card-heading"><span>Monthly income</span><span class="card-icon green" aria-hidden="true">↓</span></div>
+          <strong class="metric" id="income-value">$0.00</strong>
+          <p class="metric-note">Money in this month</p>
+        </article>
+        <article class="summary-card">
+          <div class="card-heading"><span>Monthly expenses</span><span class="card-icon coral" aria-hidden="true">↑</span></div>
+          <strong class="metric" id="expenses-value">$0.00</strong>
+          <p class="metric-note">Money out this month</p>
+        </article>
+        <article class="summary-card">
+          <div class="card-heading"><span>Savings rate</span><span class="card-icon purple" aria-hidden="true">%</span></div>
+          <strong class="metric" id="savings-value">0%</strong>
+          <p class="metric-note">Of monthly income</p>
+        </article>
+      </section>
+
+      <section class="content-grid" aria-label="Budget and recent activity">
+        <article class="panel budget-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="section-kicker">Spending plan</p>
+              <h2>Monthly budget</h2>
+            </div>
+            <span class="budget-badge" id="budget-status">On track</span>
+          </div>
+          <div class="budget-amounts">
+            <div><span>Spent</span><strong id="budget-spent">$0.00</strong></div>
+            <div class="align-right"><span>Budget</span><strong id="budget-total">$3,200.00</strong></div>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="Monthly spending budget" aria-valuemin="0" aria-valuemax="3200" aria-valuenow="0">
+            <span id="budget-progress"></span>
+          </div>
+          <div class="budget-footer">
+            <span><strong id="budget-remaining">$0.00</strong> remaining</span>
+            <span id="budget-percent">0% used</span>
+          </div>
+        </article>
+
+        <article class="panel quick-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="section-kicker">Get started</p>
+              <h2>Track every move</h2>
+            </div>
+            <span class="sparkle" aria-hidden="true">✦</span>
+          </div>
+          <p>Add income or expenses as they happen to keep your dashboard accurate.</p>
+          <button class="button button-primary" id="open-modal" type="button"><span aria-hidden="true">+</span> Add transaction</button>
+        </article>
+      </section>
+
+      <section class="panel transactions-panel" id="transactions" aria-labelledby="transactions-title">
+        <div class="transactions-heading">
+          <div>
+            <p class="section-kicker">Activity</p>
+            <h2 id="transactions-title">Transactions</h2>
+          </div>
+          <button class="button button-primary desktop-add" id="open-modal-secondary" type="button"><span aria-hidden="true">+</span> Add transaction</button>
+        </div>
+        <div class="filters" role="search">
+          <label class="search-box">
+            <span aria-hidden="true">⌕</span>
+            <span class="sr-only">Search transactions</span>
+            <input id="search-input" type="search" placeholder="Search transactions..." autocomplete="off">
+          </label>
+          <div class="filter-controls">
+            <label class="sr-only" for="type-filter">Transaction type</label>
+            <select id="type-filter">
+              <option value="all">All types</option>
+              <option value="income">Income</option>
+              <option value="expense">Expense</option>
+            </select>
+            <label class="sr-only" for="category-filter">Transaction category</label>
+            <select id="category-filter">
+              <option value="all">All categories</option>
+            </select>
+          </div>
+        </div>
+        <div class="transaction-table-wrap">
+          <table class="transaction-table">
+            <thead>
+              <tr><th scope="col">Description</th><th scope="col">Category</th><th scope="col">Date</th><th scope="col" class="amount-column">Amount</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody id="transaction-list"></tbody>
+          </table>
+          <div class="empty-state" id="empty-state" hidden>
+            <div class="empty-icon" aria-hidden="true">⌕</div>
+            <h3>No transactions found</h3>
+            <p>Try adjusting your filters or add a new transaction.</p>
+            <button class="button button-secondary" id="empty-add" type="button">Add transaction</button>
+          </div>
+        </div>
+        <div class="transactions-foot">
+          <span id="transaction-count">0 transactions</span>
+          <button class="text-button" id="reset-data" type="button">Reset demo data</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <dialog class="transaction-dialog" id="transaction-dialog" aria-labelledby="dialog-title">
+    <form class="modal-card" id="transaction-form" method="dialog" novalidate>
+      <div class="modal-header">
+        <div>
+          <p class="section-kicker">New activity</p>
+          <h2 id="dialog-title">Add transaction</h2>
+        </div>
+        <button class="icon-button close-dialog" id="close-dialog" type="button" aria-label="Close add transaction dialog">×</button>
+      </div>
+      <div class="form-grid">
+        <div class="form-field full-width">
+          <label for="description">Description</label>
+          <input id="description" name="description" type="text" maxlength="80" placeholder="e.g. Grocery run" required>
+          <small class="field-error" id="description-error"></small>
+        </div>
+        <div class="form-field">
+          <label for="amount">Amount</label>
+          <div class="currency-input"><span>$</span><input id="amount" name="amount" type="number" min="0.01" max="99999999" step="0.01" placeholder="0.00" required></div>
+          <small class="field-error" id="amount-error"></small>
+        </div>
+        <div class="form-field">
+          <label for="transaction-type">Type</label>
+          <select id="transaction-type" name="type">
+            <option value="expense">Expense</option>
+            <option value="income">Income</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="transaction-category">Category</label>
+          <select id="transaction-category" name="category">
+            <option>Housing</option><option>Food</option><option>Transport</option><option>Shopping</option><option>Entertainment</option><option>Health</option><option>Utilities</option><option>Salary</option><option>Freelance</option><option>Other</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="transaction-date">Date</label>
+          <input id="transaction-date" name="date" type="date" required>
+          <small class="field-error" id="date-error"></small>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="button button-secondary" id="cancel-dialog" type="button">Cancel</button>
+        <button class="button button-primary" type="submit">Save transaction</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

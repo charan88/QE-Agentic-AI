@@ -612,4 +612,3 @@ class LocatorIntelligenceAgent:
             return f'this.{playwright_locator}'
         else:
             return f'locator("{playwright_locator}")'
-</parameter>

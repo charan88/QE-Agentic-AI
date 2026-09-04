@@ -1,0 +1,26 @@
+<testsuites id="" name="" tests="6" failures="0" skipped="0" errors="0" time="4.853433">
+<testsuite name="examples\api-demo.spec.ts" timestamp="2026-09-04T20:18:25.683Z" hostname="chromium" tests="1" failures="0" skipped="0" time="0.045" errors="0">
+<testcase name="offline demo API @smoke @regression › creates and retrieves deterministic user data" classname="examples\api-demo.spec.ts" time="0.045">
+</testcase>
+</testsuite>
+<testsuite name="examples\ui-demo.spec.ts" timestamp="2026-09-04T20:18:25.683Z" hostname="chromium" tests="1" failures="0" skipped="0" time="1.334" errors="0">
+<testcase name="offline demo UI @smoke @regression › greets a user through the demo page" classname="examples\ui-demo.spec.ts" time="1.334">
+</testcase>
+</testsuite>
+<testsuite name="examples\api-demo.spec.ts" timestamp="2026-09-04T20:18:25.683Z" hostname="firefox" tests="1" failures="0" skipped="0" time="0.05" errors="0">
+<testcase name="offline demo API @smoke @regression › creates and retrieves deterministic user data" classname="examples\api-demo.spec.ts" time="0.05">
+</testcase>
+</testsuite>
+<testsuite name="examples\ui-demo.spec.ts" timestamp="2026-09-04T20:18:25.683Z" hostname="firefox" tests="1" failures="0" skipped="0" time="1.534" errors="0">
+<testcase name="offline demo UI @smoke @regression › greets a user through the demo page" classname="examples\ui-demo.spec.ts" time="1.534">
+</testcase>
+</testsuite>
+<testsuite name="examples\api-demo.spec.ts" timestamp="2026-09-04T20:18:25.683Z" hostname="webkit" tests="1" failures="0" skipped="0" time="0.052" errors="0">
+<testcase name="offline demo API @smoke @regression › creates and retrieves deterministic user data" classname="examples\api-demo.spec.ts" time="0.052">
+</testcase>
+</testsuite>
+<testsuite name="examples\ui-demo.spec.ts" timestamp="2026-09-04T20:18:25.683Z" hostname="webkit" tests="1" failures="0" skipped="0" time="1.55" errors="0">
+<testcase name="offline demo UI @smoke @regression › greets a user through the demo page" classname="examples\ui-demo.spec.ts" time="1.55">
+</testcase>
+</testsuite>
+</testsuites>

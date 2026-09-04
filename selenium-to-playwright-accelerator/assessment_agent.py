@@ -679,4 +679,3 @@ class AssessmentAgent:
 def create_assessment_agent(config: Optional[AssessmentConfig] = None) -> AssessmentAgent:
     """Factory function to create a configured Assessment Agent."""
     return AssessmentAgent(config=config)
-</textarea>
