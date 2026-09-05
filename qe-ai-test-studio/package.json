@@ -1,0 +1,23 @@
+{
+  "name": "qe-ai-test-automation-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser tooling and Playwright smoke tests for QE AI Test Automation Studio",
+  "engines": {
+    "node": ">=18.18"
+  },
+  "scripts": {
+    "playwright:install": "playwright install chromium",
+    "playwright:install:deps": "playwright install --with-deps chromium",
+    "test:ui": "playwright test",
+    "test:ui:headed": "playwright test --headed",
+    "test:ui:debug": "playwright test --debug",
+    "test": "npm run test:ui",
+    "frontend": "python -m http.server 5173 --directory frontend",
+    "serve": "npm run frontend",
+    "check": "playwright test --list"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1"
+  }
+}

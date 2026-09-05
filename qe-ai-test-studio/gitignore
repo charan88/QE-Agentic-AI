@@ -1,0 +1,111 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+credentials/
+.secret/
+
+# Python environments and caches
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.pytype/
+.pyre/
+.tox/
+.nox/
+
+# Python packaging and build output
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+MANIFEST
+wheels/
+
+# JavaScript dependencies and caches
+node_modules/
+.npm/
+.yarn/
+.pnpm-store/
+.parcel-cache/
+.vite/
+.cache/
+
+# Local databases and persistence
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.db-shm
+*.db-wal
+*.sqlite-shm
+*.sqlite-wal
+
+# Runtime logs and temporary files
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Generated reports and test output
+reports/
+test-results/
+playwright-report/
+blob-report/
+junit.xml
+coverage/
+artifacts/
+screenshots/
+videos/
+traces/
+*.trace.zip
+*.har
+
+# Playwright browser binaries
+.playwright/
+ms-playwright/
+playwright-browsers/
+
+# Generated application output
+generated/
+uploads/
+runtime/
+*.pid
+*.seed
+*.lock
+
+# IDE and editor metadata
+.idea/
+.vscode/
+*.code-workspace
+*.iml
+
+# OS and tooling metadata
+.python-version
+.nvmrc.local
+node_modules/.cache/
+.DS_Store
+Thumbs.db

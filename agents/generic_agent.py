@@ -17,7 +17,7 @@ State:
       completion.
     - Original task objective/project root are stored as durable SQLite task
       metadata independent of messages.
-    - Deterministic checkpoint compaction bounds provider input without erasing
+    - Emergency checkpoint compaction bounds provider input without erasing
       durable task state.
     - Skills use Deep Agents' native SkillsMiddleware with progressive
       disclosure. No custom skill router or skill-classification LLM call exists.
@@ -84,7 +84,7 @@ from tools.registry import execute_tool
 from tools.mcp_tool import get_enabled_mcp_aliases
 
 
-GENERIC_AGENT_VERSION = "v37.6.1-validation-disciplined"
+GENERIC_AGENT_VERSION = "v37.6.2.3-paid-context-safe"
 
 # One graph step is normally either a model step or a tool step.
 # This is a resource/safety bound, not a project-generation workflow.
@@ -111,12 +111,24 @@ DEFAULT_READ_CHARS = 6000
 MAX_READ_SLICE_CHARS = 12000
 MAX_MODEL_TOOL_RESULT_CHARS = 7000
 
-# Preflight checkpoint compaction is deliberately tighter than v37.1 because
-# some free/on-demand providers impose ~7K input-token-per-minute limits.
-MAX_MODEL_CONTEXT_CHARS = 10000
-MAX_RECENT_MESSAGES = 8
-MAX_MESSAGE_CHARS = 2200
-MAX_TOOL_RESULT_CHARS = 1200
+# Checkpoint compaction is now an emergency context-pressure mechanism rather
+# than a routine low-threshold optimization. Paid/large-context models benefit
+# from retaining substantially more recent working context.
+#
+# These remain environment-configurable so constrained providers can opt back
+# into tighter bounds without changing code.
+MAX_MODEL_CONTEXT_CHARS = int(
+    os.getenv("QE_AGENT_CONTEXT_CHARS", "180000")
+)
+MAX_RECENT_MESSAGES = int(
+    os.getenv("QE_AGENT_RECENT_MESSAGES", "32")
+)
+MAX_MESSAGE_CHARS = int(
+    os.getenv("QE_AGENT_MESSAGE_CHARS", "6000")
+)
+MAX_TOOL_RESULT_CHARS = int(
+    os.getenv("QE_AGENT_TOOL_RESULT_CHARS", "3500")
+)
 
 # Preserve the original user objective more generously than ordinary chat
 # messages so checkpoint compaction cannot erase the task contract.
@@ -1193,6 +1205,9 @@ def _provider_error_kind(error):
         "invalid json" in value
         or "unexpected end of json" in value
         or "tool_calls" in value
+        or "no tool call found for function call output" in value
+        or "function call output with call_id" in value
+        or "tool_call_id" in value
     ):
         return "malformed_tool_history"
 
@@ -2641,6 +2656,87 @@ def _build_detached_windows_command(
     )
 
 
+def _project_local_python_guard(command, cwd):
+    """Reject Python execution outside an active project's local .venv.
+
+    This guard never rewrites commands. If cwd contains a real
+    .venv\\Scripts\\python.exe, Python/pip execution must use that exact
+    interpreter.
+    """
+
+    project_root = str(cwd or "").strip()
+
+    if not project_root or not re.match(r"^[A-Za-z]:[\\/]", project_root):
+        return None
+
+    expected_python = ntpath.normpath(
+        ntpath.join(project_root, ".venv", "Scripts", "python.exe")
+    )
+
+    if not os.path.isfile(expected_python):
+        return None
+
+    value = str(command or "").strip()
+    if not value:
+        return None
+
+    inspected = value[1:].lstrip() if value.startswith("&") else value
+
+    # Recognize a quoted absolute python.exe at the start of the command.
+    explicit_match = re.match(
+        r"""(?is)^(?P<q>["'])(?P<exe>[A-Za-z]:[\\/][^"']*?python\.exe)(?P=q)(?:\s|$)""",
+        inspected,
+    )
+
+    # Also recognize an unquoted absolute path when it contains no spaces.
+    if explicit_match is None:
+        explicit_match = re.match(
+            r"""(?is)^(?P<exe>[A-Za-z]:[\\/][^\s"']*?python\.exe)(?:\s|$)""",
+            inspected,
+        )
+
+    if explicit_match is not None:
+        requested_python = ntpath.normpath(explicit_match.group("exe"))
+
+        if (
+            ntpath.normcase(requested_python)
+            != ntpath.normcase(expected_python)
+        ):
+            return {
+                "success": False,
+                "environment_boundary_blocked": True,
+                "error": (
+                    "Python interpreter is outside the active project "
+                    "environment. The command was not executed."
+                ),
+                "project_root": ntpath.normpath(project_root),
+                "expected_interpreter": expected_python,
+                "requested_interpreter": requested_python,
+                "command": value,
+            }
+
+        return None
+
+    # Plain launchers are ambiguous when the project owns a local venv.
+    if re.match(
+        r"(?is)^(?:python(?:\.exe)?|py(?:\.exe)?|pip(?:\d+(?:\.\d+)?)?(?:\.exe)?)(?:\s|$)",
+        inspected,
+    ):
+        return {
+            "success": False,
+            "environment_boundary_blocked": True,
+            "error": (
+                "Ambiguous Python/pip launcher is blocked because the active "
+                "project has its own .venv. Use the exact project interpreter."
+            ),
+            "project_root": ntpath.normpath(project_root),
+            "expected_interpreter": expected_python,
+            "command": value,
+        }
+
+    return None
+
+
 def native_run_command(
     command,
     timeout=60,
@@ -2728,6 +2824,14 @@ def native_run_command(
             "error": "The .qe_agent internal state directory is protected.",
             "cwd": effective_cwd,
         }
+
+    environment_block = _project_local_python_guard(
+        original_command,
+        effective_cwd,
+    )
+
+    if environment_block:
+        return environment_block
 
     executed_command = original_command
 
@@ -3747,7 +3851,7 @@ STATE AND CONTINUATION
   of the approved project workspace and are not a source of truth.
 - The original objective and project root are stored as durable task metadata
   outside model messages. Message compaction cannot erase them.
-- The deterministic checkpoint compactor owns the low-ITPM message bound. Do
+- The deterministic checkpoint compactor is an emergency context-pressure guard. Do
   not reconstruct the objective from stale conversation/tool history.
 - The real filesystem preserves project progress and wins over stale checkpoint
   assumptions.
@@ -4007,7 +4111,7 @@ def _extract_original_objective_from_messages(
 
 
 def _compact_checkpoint_messages(messages):
-    """Keep durable task objective plus a bounded, legacy-safe recent set."""
+    """Keep durable objective plus a generous recent working set during emergency compaction."""
 
     items = list(messages or [])
     if not items:
@@ -4064,9 +4168,17 @@ def _compact_checkpoint_messages(messages):
             )
 
         elif isinstance(message, AIMessage):
+            ai_text = _message_content_text(message).strip()
+
+            # Tool-only assistant turns often have empty textual content.
+            # Once historical protocol is summarized, the empty message has
+            # no continuation value and should not be replayed.
+            if not ai_text:
+                continue
+
             compact = AIMessage(
                 content=_truncate_context_text(
-                    _message_content_text(message),
+                    ai_text,
                     MAX_MESSAGE_CHARS,
                 )
             )
@@ -4216,18 +4328,192 @@ def _resolve_durable_task_state(
     }
 
 
+def _normalized_ai_tool_calls(message):
+    """Return provider-safe normalized tool-call dictionaries.
+
+    Different LangChain/provider/checkpoint versions may represent a tool call
+    as a dict, JSON string, or lightweight object. Normalize all supported
+    forms here so downstream evidence/checkpoint code never assumes ``.get()``
+    exists on arbitrary values.
+    """
+
+    if not isinstance(message, AIMessage):
+        return []
+
+    calls = []
+    seen_ids = set()
+
+    def _normalize_one(call):
+        if call is None:
+            return None
+
+        if isinstance(call, str):
+            raw_text = call.strip()
+            if not raw_text:
+                return None
+            try:
+                parsed = json.loads(raw_text)
+            except Exception:
+                return {
+                    "id": "",
+                    "name": "",
+                    "args": {},
+                    "_malformed": True,
+                    "_raw": raw_text[:1000],
+                }
+            call = parsed
+
+        if isinstance(call, dict):
+            function = call.get("function", {}) or {}
+
+            if isinstance(function, str):
+                try:
+                    function = json.loads(function)
+                except Exception:
+                    function = {}
+
+            call_id = str(
+                call.get("id", "")
+                or call.get("tool_call_id", "")
+                or ""
+            ).strip()
+
+            name = str(
+                call.get("name", "")
+                or (
+                    function.get("name", "")
+                    if isinstance(function, dict)
+                    else ""
+                )
+                or ""
+            ).strip()
+
+            args = call.get("args", None)
+
+            if args is None and isinstance(function, dict):
+                args = function.get("arguments", {})
+
+            if args is None:
+                args = {}
+
+            if isinstance(args, str):
+                try:
+                    parsed_args = json.loads(args)
+                    args = parsed_args if isinstance(parsed_args, dict) else {}
+                except Exception:
+                    return {
+                        "id": call_id,
+                        "name": name,
+                        "args": {},
+                        "_malformed": True,
+                        "_raw_args": args[:1000],
+                    }
+
+            if not isinstance(args, dict):
+                return {
+                    "id": call_id,
+                    "name": name,
+                    "args": {},
+                    "_malformed": True,
+                }
+
+            return {
+                "id": call_id,
+                "name": name,
+                "args": args,
+                "_malformed": bool(call.get("_malformed", False)),
+            }
+
+        # Lightweight provider/LangChain object fallback.
+        call_id = str(
+            getattr(call, "id", "")
+            or getattr(call, "tool_call_id", "")
+            or ""
+        ).strip()
+
+        name = str(
+            getattr(call, "name", "")
+            or ""
+        ).strip()
+
+        args = getattr(call, "args", None)
+
+        if args is None:
+            args = getattr(call, "arguments", {})
+
+        if isinstance(args, str):
+            try:
+                parsed_args = json.loads(args)
+                args = parsed_args if isinstance(parsed_args, dict) else {}
+            except Exception:
+                return {
+                    "id": call_id,
+                    "name": name,
+                    "args": {},
+                    "_malformed": True,
+                }
+
+        if not isinstance(args, dict):
+            args = {}
+
+        return {
+            "id": call_id,
+            "name": name,
+            "args": args,
+            "_malformed": False,
+        }
+
+    for raw_call in list(getattr(message, "tool_calls", []) or []):
+        normalized = _normalize_one(raw_call)
+        if not normalized:
+            continue
+
+        call_id = str(normalized.get("id", "") or "").strip()
+        if call_id:
+            seen_ids.add(call_id)
+
+        calls.append(normalized)
+
+    additional = getattr(message, "additional_kwargs", {}) or {}
+    raw_calls = (
+        additional.get("tool_calls", [])
+        if isinstance(additional, dict)
+        else []
+    ) or []
+
+    for raw_call in list(raw_calls):
+        normalized = _normalize_one(raw_call)
+        if not normalized:
+            continue
+
+        call_id = str(normalized.get("id", "") or "").strip()
+
+        if call_id and call_id in seen_ids:
+            continue
+
+        calls.append(normalized)
+
+        if call_id:
+            seen_ids.add(call_id)
+
+    return calls
+
 def _messages_have_unsafe_tool_calls(messages):
-    """Detect provider-specific historical tool-call args unsafe to replay."""
+    """Detect malformed historical tool-call arguments unsafe to replay."""
 
     for message in list(messages or []):
         if not isinstance(message, AIMessage):
             continue
 
-        for call in list(
-            getattr(message, "tool_calls", [])
-            or []
-        ):
+        for call in _normalized_ai_tool_calls(message):
             if not isinstance(call, dict):
+                return True
+
+            if bool(call.get("_malformed")):
+                return True
+
+            call_id = str(call.get("id", "") or "").strip()
+            if not call_id:
                 return True
 
             args = call.get("args", {})
@@ -4249,8 +4535,77 @@ def _messages_have_unsafe_tool_calls(messages):
     return False
 
 
+def _checkpoint_tool_protocol_status(messages):
+    """Inspect function/tool call/result pairing in checkpoint history."""
+
+    call_ids = []
+    result_ids = []
+    malformed = False
+
+    for message in list(messages or []):
+        if isinstance(message, AIMessage):
+            for call in _normalized_ai_tool_calls(message):
+                if not isinstance(call, dict):
+                    malformed = True
+                    continue
+
+                if bool(call.get("_malformed")):
+                    malformed = True
+
+                call_id = str(call.get("id", "") or "").strip()
+                if not call_id:
+                    malformed = True
+                    continue
+
+                call_ids.append(call_id)
+
+        elif isinstance(message, ToolMessage):
+            call_id = str(
+                getattr(message, "tool_call_id", "")
+                or ""
+            ).strip()
+
+            if not call_id:
+                malformed = True
+                continue
+
+            result_ids.append(call_id)
+
+    call_set = set(call_ids)
+    result_set = set(result_ids)
+
+    orphan_results = sorted(result_set - call_set)
+    dangling_calls = sorted(call_set - result_set)
+
+    return {
+        "malformed": malformed,
+        "orphan_results": orphan_results,
+        "dangling_calls": dangling_calls,
+        "broken": bool(
+            malformed
+            or orphan_results
+            or dangling_calls
+        ),
+    }
+
+
+def _messages_have_broken_tool_protocol(messages):
+    return bool(
+        _checkpoint_tool_protocol_status(messages).get("broken")
+    )
+
 def _compact_thread_checkpoint(agent, config, force=False):
-    """Compact completed checkpoint history; filesystem remains project truth."""
+    """Compact history and repair broken historical tool-call protocol.
+
+    A normal continuation must never replay an orphan ToolMessage or dangling
+    AI tool call to the provider. Completed historical tool interactions are
+    converted to plain semantic messages by _compact_checkpoint_messages().
+
+    An active LangGraph/HITL interrupt is different: its exact pending tool
+    transaction is required by Command(resume=...), so it is never compacted
+    until the interrupt has been resolved.
+    """
+
     try:
         snapshot = agent.get_state(config)
         messages = _state_messages(snapshot)
@@ -4260,35 +4615,87 @@ def _compact_thread_checkpoint(agent, config, force=False):
     if not messages:
         return False
 
-    before_chars = sum(len(_message_content_text(m)) for m in messages)
-    unsafe_tool_calls = _messages_have_unsafe_tool_calls(
-        messages
+    try:
+        active_interrupt = _snapshot_interrupt(snapshot)
+    except Exception:
+        active_interrupt = None
+
+    if active_interrupt:
+        if force:
+            print(
+                "Checkpoint sanitation deferred: active LangGraph interrupt "
+                "must be resumed before history can be compacted."
+            )
+        return False
+
+    before_chars = sum(
+        len(_message_content_text(m))
+        for m in messages
     )
+
+    unsafe_tool_calls = _messages_have_unsafe_tool_calls(messages)
+    protocol_status = _checkpoint_tool_protocol_status(messages)
+    broken_tool_protocol = bool(protocol_status.get("broken"))
 
     if (
         not force
         and not unsafe_tool_calls
+        and not broken_tool_protocol
         and len(messages) <= MAX_RECENT_MESSAGES
         and before_chars <= MAX_MODEL_CONTEXT_CHARS
     ):
         return False
 
     compact = _compact_checkpoint_messages(messages)
+
     try:
         agent.update_state(
             config,
-            {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *compact]},
+            {
+                "messages": [
+                    RemoveMessage(id=REMOVE_ALL_MESSAGES),
+                    *compact,
+                ]
+            },
         )
     except Exception as error:
         print("Checkpoint compaction skipped:", str(error)[:500])
         return False
 
-    after_chars = sum(len(_message_content_text(m)) for m in compact)
-    print("Checkpoint context compacted (legacy-safe):",
-          f"{len(messages)} -> {len(compact)} messages",
-          f"| approx chars {before_chars} -> {after_chars}")
-    return True
+    after_chars = sum(
+        len(_message_content_text(m))
+        for m in compact
+    )
 
+    reasons = []
+
+    if broken_tool_protocol:
+        reasons.append(
+            "tool-protocol-repair"
+            f"(orphan_results={len(protocol_status.get('orphan_results', []))},"
+            f"dangling_calls={len(protocol_status.get('dangling_calls', []))})"
+        )
+
+    if unsafe_tool_calls:
+        reasons.append("unsafe-tool-args")
+
+    if (
+        len(messages) > MAX_RECENT_MESSAGES
+        or before_chars > MAX_MODEL_CONTEXT_CHARS
+    ):
+        reasons.append("context-bound")
+
+    if force and not reasons:
+        reasons.append("forced")
+
+    print(
+        "Checkpoint context compacted (tool-call-safe):",
+        f"{len(messages)} -> {len(compact)} messages",
+        f"| approx chars {before_chars} -> {after_chars}",
+        "| reason=" + ",".join(reasons),
+    )
+
+    return True
 
 def _last_ai_message(
     messages,
@@ -4386,10 +4793,11 @@ def _decode_tool_result(
 def _tools_used_from_messages(
     messages,
 ):
-    """Reconstruct tool evidence from checkpointed AI/Tool messages.
+    """Reconstruct tool evidence defensively from checkpoint messages.
 
-    This means tool history also survives process restarts; no separate
-    in-memory generation ledger is required.
+    All AI tool calls pass through _normalized_ai_tool_calls() so provider,
+    LangChain, and checkpoint representation differences cannot crash evidence
+    reconstruction after compaction/resume.
     """
 
     calls = {}
@@ -4403,13 +4811,8 @@ def _tools_used_from_messages(
             message,
             AIMessage,
         ):
-            for call in list(
-                getattr(
-                    message,
-                    "tool_calls",
-                    [],
-                )
-                or []
+            for call in _normalized_ai_tool_calls(
+                message
             ):
                 if not isinstance(
                     call,
@@ -4423,10 +4826,21 @@ def _tools_used_from_messages(
                         "",
                     )
                     or ""
-                )
+                ).strip()
 
                 if not call_id:
                     continue
+
+                arguments = call.get(
+                    "args",
+                    {},
+                )
+
+                if not isinstance(
+                    arguments,
+                    dict,
+                ):
+                    arguments = {}
 
                 calls[call_id] = {
                     "tool_name": str(
@@ -4436,13 +4850,7 @@ def _tools_used_from_messages(
                         )
                         or ""
                     ),
-                    "arguments": (
-                        call.get(
-                            "args",
-                            {},
-                        )
-                        or {}
-                    ),
+                    "arguments": arguments,
                 }
 
         elif isinstance(
@@ -4456,18 +4864,39 @@ def _tools_used_from_messages(
                     "",
                 )
                 or ""
-            )
+            ).strip()
 
             call = calls.get(
                 call_id,
                 {},
             )
 
+            if not isinstance(
+                call,
+                dict,
+            ):
+                call = {}
+
+            arguments = call.get(
+                "arguments",
+                {},
+            )
+
+            if not isinstance(
+                arguments,
+                dict,
+            ):
+                arguments = {}
+
             records.append(
                 {
                     "tool_name": (
-                        call.get(
-                            "tool_name"
+                        str(
+                            call.get(
+                                "tool_name",
+                                "",
+                            )
+                            or ""
                         )
                         or str(
                             getattr(
@@ -4478,13 +4907,7 @@ def _tools_used_from_messages(
                             or ""
                         )
                     ),
-                    "arguments": (
-                        call.get(
-                            "arguments",
-                            {},
-                        )
-                        or {}
-                    ),
+                    "arguments": arguments,
                     "result": _decode_tool_result(
                         getattr(
                             message,
@@ -4498,10 +4921,20 @@ def _tools_used_from_messages(
 
     return records
 
-
 def _snapshot_interrupt(
     snapshot,
 ):
+    """Return the first active LangGraph interrupt from a state snapshot.
+
+    LangGraph versions may expose interrupts directly on StateSnapshot,
+    inside Pregel tasks, or in the snapshot values under ``__interrupt__``.
+    HITL correctness must not depend on only one representation.
+    """
+
+    if snapshot is None:
+        return None
+
+    # Layout 1: direct StateSnapshot.interrupts.
     interruptions = list(
         getattr(
             snapshot,
@@ -4511,10 +4944,66 @@ def _snapshot_interrupt(
         or ()
     )
 
+    # Layout 2: StateSnapshot.tasks[*].interrupts.
+    if not interruptions:
+        for task in list(
+            getattr(
+                snapshot,
+                "tasks",
+                (),
+            )
+            or ()
+        ):
+            task_interrupts = list(
+                getattr(
+                    task,
+                    "interrupts",
+                    (),
+                )
+                or ()
+            )
+            if task_interrupts:
+                interruptions.extend(task_interrupts)
+                break
+
+    # Layout 3: values["__interrupt__"] for compatibility with graph outputs.
+    if not interruptions:
+        values = getattr(
+            snapshot,
+            "values",
+            {},
+        ) or {}
+
+        if isinstance(values, dict):
+            raw_interrupts = values.get(
+                "__interrupt__",
+                (),
+            ) or ()
+
+            if isinstance(raw_interrupts, (list, tuple)):
+                interruptions = list(raw_interrupts)
+            elif raw_interrupts:
+                interruptions = [raw_interrupts]
+
     if not interruptions:
         return None
 
     item = interruptions[0]
+
+    if isinstance(item, dict):
+        return {
+            "id": str(
+                item.get(
+                    "id",
+                    "",
+                )
+                or ""
+            ),
+            "value": item.get(
+                "value",
+                item,
+            ),
+        }
 
     return {
         "id": str(
@@ -4920,6 +5409,9 @@ def generic_agent(
                 or _messages_have_unsafe_tool_calls(
                     checkpoint_messages
                 )
+                or _messages_have_broken_tool_protocol(
+                    checkpoint_messages
+                )
             ):
                 _compact_thread_checkpoint(
                     agent,
@@ -5136,38 +5628,35 @@ def resume_generic_agent(
         "recursion_limit": MAX_GRAPH_STEPS,
     }
 
-    if native_skill_files:
-        try:
-            agent.update_state(
-                config,
-                {"files": native_skill_files},
-            )
-        except Exception as error:
-            print(
-                "Native skill refresh before resume skipped:",
-                str(error)[:300],
-            )
-
-    # Sanitize stale provider-specific history before resuming the interrupt.
-    # The active pending tool call is recent and remains preserved by the compact
-    # keep-window; malformed/oversized older calls are converted to plain text.
+    # IMPORTANT: do not mutate or compact graph state before Command(resume=...).
+    #
+    # LangGraph resumes an interrupt by replaying the interrupted node against
+    # the exact checkpointed tool-call transaction. Calling update_state() or
+    # checkpoint compaction here can create/replace a checkpoint between the
+    # pending AI tool call and its ToolMessage result, which can leave a
+    # dangling tool-call id and make the resumed agent stop before the model
+    # sees the approved command result.
+    #
+    # Native skill files are already part of the checkpointed DeepAgentState
+    # from the original invocation. They can be refreshed on a later ordinary
+    # user turn; the approval-resume path must remain transaction-safe.
     try:
         snapshot_before_resume = agent.get_state(
             config
         )
-        resume_messages = _state_messages(
+        interrupt_before_resume = _snapshot_interrupt(
             snapshot_before_resume
         )
-        if _messages_have_unsafe_tool_calls(
-            resume_messages
-        ):
-            _compact_thread_checkpoint(
-                agent,
-                config,
-                force=True,
-            )
     except Exception:
-        pass
+        snapshot_before_resume = None
+        interrupt_before_resume = None
+
+    if not interrupt_before_resume:
+        print(
+            "HITL resume warning: no active interrupt was visible in the "
+            "checkpoint. Proceeding without checkpoint mutation so LangGraph "
+            "can resolve Command(resume=...) against the persisted thread."
+        )
 
     try:
         result = agent.invoke(

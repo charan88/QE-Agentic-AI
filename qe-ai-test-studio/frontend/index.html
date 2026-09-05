@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <title>QE Studio</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand"><span class="brand-mark">Q</span><span>QE <b>Studio</b></span></div>
+      <div class="project-picker">
+        <label for="project-select">Project</label>
+        <select id="project-select" aria-label="Current project"></select>
+      </div>
+      <nav id="navigation">
+        <a href="#studio" data-view="studio">✦ <span>AI Studio</span></a>
+        <a href="#projects" data-view="projects">▦ <span>Projects</span></a>
+        <a href="#requirements" data-view="requirements">◈ <span>Requirements</span></a>
+        <a href="#knowledge" data-view="knowledge">⌁ <span>Knowledge Base</span></a>
+        <a href="#scenarios" data-view="scenarios">◇ <span>Scenarios</span></a>
+        <a href="#test-cases" data-view="test-cases">☷ <span>Test Cases</span></a>
+        <a href="#automation" data-view="automation">▷ <span>Automation</span></a>
+        <a href="#executions" data-view="executions">● <span>Executions</span></a>
+        <a href="#healing" data-view="healing">⚕ <span>Healing</span></a>
+        <a href="#evaluation" data-view="evaluation">◒ <span>Evaluation</span></a>
+        <a href="#analytics" data-view="analytics">▥ <span>Analytics</span></a>
+        <a href="#settings" data-view="settings">⚙ <span>Settings</span></a>
+      </nav>
+      <div class="sidebar-foot"><span class="status-dot"></span><span id="mode-label">Checking mode…</span></div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button id="menu-button" class="icon-button" aria-label="Toggle navigation">☰</button>
+        <div><p class="eyebrow">QUALITY ENGINEERING / WORKSPACE</p><h1 id="page-title">AI Studio</h1></div>
+        <div class="top-actions"><span id="health-chip" class="chip">Connecting</span><button id="refresh-button" class="button ghost">Refresh</button></div>
+      </header>
+      <section id="notice" class="notice" role="status" hidden></section>
+      <section id="content" class="content" aria-live="polite"></section>
+    </main>
+  </div>
+  <aside id="activity-panel" class="activity-panel" aria-label="Live workflow activity">
+    <div class="panel-heading"><span>Live activity</span><button id="activity-close" class="icon-button" aria-label="Close activity">×</button></div>
+    <div id="activity-log"><p class="muted">Workflow events will appear here.</p></div>
+  </aside>
+  <div id="dialog" class="dialog-backdrop" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><button id="dialog-close" class="dialog-close" aria-label="Close dialog">×</button><h2 id="dialog-title"></h2><div id="dialog-body"></div></div></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

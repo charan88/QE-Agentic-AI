@@ -1,0 +1,66 @@
+{
+  "project": {
+    "name": "Offline Commerce Demo",
+    "description": "Deterministic sample project for exploring QE Studio without external providers.",
+    "status": "active"
+  },
+  "requirements": [
+    {
+      "title": "Successful checkout",
+      "text": "A shopper must be able to add an in-stock item to the cart and complete checkout with a valid payment method.",
+      "priority": "high",
+      "status": "ready"
+    },
+    {
+      "title": "Invalid payment feedback",
+      "text": "When payment is declined, the customer sees a clear error and the order is not created.",
+      "priority": "high",
+      "status": "ready"
+    }
+  ],
+  "knowledge": [
+    {
+      "name": "commerce-product-notes.md",
+      "media_type": "text/markdown",
+      "status": "indexed",
+      "chunk_count": 2,
+      "content_hash": "demo-commerce-notes-v1"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "Checkout with valid card",
+      "kind": "happy-path",
+      "status": "draft",
+      "steps": [
+        "Open the storefront",
+        "Add an in-stock product to the cart",
+        "Complete checkout with a valid card"
+      ]
+    },
+    {
+      "name": "Declined card",
+      "kind": "negative",
+      "status": "draft",
+      "steps": [
+        "Add an item to the cart",
+        "Submit a declined payment",
+        "Verify no order is created"
+      ]
+    }
+  ],
+  "workflow": {
+    "name": "Requirement analysis",
+    "status": "completed",
+    "events": [
+      {
+        "type": "workflow.started",
+        "message": "Offline requirement analysis started"
+      },
+      {
+        "type": "workflow.completed",
+        "message": "Deterministic quality checks completed"
+      }
+    ]
+  }
+}

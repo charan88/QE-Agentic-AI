@@ -28,4 +28,6 @@ Thumbs.db
 htmlcov/
 
 # Generated outputs
-generated/
+generated/.qe_agent/checkpoints.sqlite3
+qe-ai-test-studio/data/storage/
+playwright-production-framework/node_modules/
