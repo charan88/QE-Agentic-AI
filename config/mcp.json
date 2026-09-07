@@ -4,13 +4,13 @@
       "description": "Official Groww MCP for portfolio, positions and market data.",
       "transport": "stdio",
       "command": "npx",
-  "args": [
-  "-y",
-  "mcp-remote@latest",
-  "https://mcp.groww.in/mcp",
-  "52155",
-  "--debug"
-],
+      "args": [
+        "-y",
+        "mcp-remote@latest",
+        "https://mcp.groww.in/mcp",
+        "52155",
+        "--debug"
+      ],
       "enabled": true,
       "mode": "read_only",
       "aliases": [
@@ -30,6 +30,25 @@
         "sell.*order",
         "square.*off",
         "exit.*position"
+      ]
+    },
+
+    "playwright": {
+      "description": "Playwright MCP for browser automation and live application inspection.",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--isolated"
+      ],
+      "enabled": true,
+      "mode": "execute",
+      "aliases": [
+        "playwright",
+        "browser",
+        "browser automation",
+        "ui testing"
       ]
     }
   }

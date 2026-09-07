@@ -423,6 +423,13 @@ def find_pending_command_approval(
                 "type": "command",
                 "command": command,
                 "cwd": cwd,
+                "timeout": int(
+                    result.get(
+                        "timeout",
+                        60,
+                    )
+                    or 60
+                ),
                 "resume_state": (
                     result.get(
                         "resume_state"
@@ -507,6 +514,20 @@ def render_command_approval_panel():
             "resume_state"
         )
 
+        command_timeout = max(
+            1,
+            min(
+                300,
+                int(
+                    pending.get(
+                        "timeout",
+                        60,
+                    )
+                    or 60
+                ),
+            ),
+        )
+
         # -------------------------------------------------
         # EXECUTE APPROVED COMMAND
         # -------------------------------------------------
@@ -520,6 +541,7 @@ def render_command_approval_panel():
                 {
                     "command": command,
                     "cwd": cwd,
+                    "timeout": command_timeout,
                     "approved": True,
                 },
             )
@@ -596,11 +618,14 @@ def render_command_approval_panel():
                         "arguments": {
                             "command": command,
                             "cwd": cwd,
+                            "timeout": command_timeout,
                             "approved": True,
                         },
                         "result": result,
                     }
                 ],
+                "subagent_count": 0,
+                "subagents_used": [],
             }
         )
 
@@ -664,6 +689,38 @@ def render_command_approval_panel():
                     )
                 )
 
+                resumed_skills = (
+                    resumed.get(
+                        "selected_skills",
+                        [],
+                    )
+                )
+
+                resumed_sources = (
+                    resumed.get(
+                        "rag_sources",
+                        [],
+                    )
+                )
+
+                resumed_subagent_count = (
+                    resumed.get(
+                        "subagent_count",
+                        0,
+                    )
+                )
+
+                resumed_subagents = (
+                    resumed.get(
+                        "subagents_used",
+                        [],
+                    )
+                )
+
+                resumed_artifact = resumed.get(
+                    "artifact"
+                )
+
                 next_pending = (
                     resumed.get(
                         "pending_approval"
@@ -684,13 +741,26 @@ def render_command_approval_panel():
                         "content": (
                             resumed_response
                         ),
-                        "selected_skills": [],
+                        "selected_skills": (
+                            resumed_skills
+                        ),
                         "runtime_model": (
                             resumed_model
                         ),
-                        "rag_sources": [],
+                        "rag_sources": (
+                            resumed_sources
+                        ),
                         "tools_used": (
                             resumed_tools
+                        ),
+                        "subagent_count": (
+                            resumed_subagent_count
+                        ),
+                        "subagents_used": (
+                            resumed_subagents
+                        ),
+                        "artifact": (
+                            resumed_artifact
                         ),
                     }
                 )
@@ -715,6 +785,8 @@ def render_command_approval_panel():
                         ),
                         "rag_sources": [],
                         "tools_used": [],
+                        "subagent_count": 0,
+                        "subagents_used": [],
                     }
                 )
 
@@ -738,6 +810,8 @@ def render_command_approval_panel():
                     ),
                     "rag_sources": [],
                     "tools_used": [],
+                    "subagent_count": 0,
+                    "subagents_used": [],
                 }
             )
 
@@ -776,6 +850,8 @@ def render_command_approval_panel():
                 "runtime_model": "Tool Approval",
                 "rag_sources": [],
                 "tools_used": [],
+                "subagent_count": 0,
+                "subagents_used": [],
             }
         )
 
@@ -1115,6 +1191,205 @@ def extract_submission(
 
 
 # =========================================================
+# SUBAGENT DISPLAY
+# =========================================================
+
+def _short_subagent_description(
+    description,
+    max_chars=180,
+):
+    value = " ".join(
+        str(
+            description
+            or ""
+        ).split()
+    )
+
+    if len(value) <= max_chars:
+        return value
+
+    return (
+        value[:max_chars].rstrip()
+        + "..."
+    )
+
+
+def render_subagent_summary(
+    subagent_count=0,
+    subagents_used=None,
+):
+    subagents_used = list(
+        subagents_used
+        or []
+    )
+
+    try:
+        count = int(
+            subagent_count
+            or 0
+        )
+    except Exception:
+        count = len(
+            subagents_used
+        )
+
+    if count <= 0 and subagents_used:
+        count = len(
+            subagents_used
+        )
+
+    if count <= 0:
+        return
+
+    label = (
+        "subagent"
+        if count == 1
+        else "subagents"
+    )
+
+    with st.expander(
+        f"🤖 {count} {label} used",
+        expanded=True,
+    ):
+
+        if not subagents_used:
+            st.caption(
+                "Deep Agents delegated work through the native task tool."
+            )
+            return
+
+        for subagent in subagents_used:
+
+            number = subagent.get(
+                "number",
+                "",
+            )
+
+            agent_type = str(
+                subagent.get(
+                    "type",
+                    "general-purpose",
+                )
+                or "general-purpose"
+            )
+
+            description = _short_subagent_description(
+                subagent.get(
+                    "description",
+                    "",
+                )
+            )
+
+            title = (
+                f"✅ Agent {number}"
+                if number
+                else "✅ Subagent"
+            )
+
+            st.markdown(
+                f"**{title}** · `{agent_type}`"
+            )
+
+            if description:
+                st.caption(
+                    description
+                )
+
+
+
+# =========================================================
+# DOWNLOADABLE ARTIFACTS
+# =========================================================
+
+def render_artifact_download(
+    artifact,
+    key_prefix="artifact",
+):
+    """Render a ZIP produced by the Generic Agent if it still exists locally."""
+
+    if not isinstance(
+        artifact,
+        dict,
+    ):
+        return
+
+    if artifact.get(
+        "success"
+    ) is not True:
+        return
+
+    artifact_path = Path(
+        str(
+            artifact.get(
+                "path",
+                "",
+            )
+            or ""
+        )
+    )
+
+    if (
+        not artifact_path.exists()
+        or not artifact_path.is_file()
+    ):
+        st.warning(
+            "The generated ZIP is no longer available on this machine."
+        )
+        return
+
+    name = str(
+        artifact.get(
+            "name",
+            "",
+        )
+        or artifact_path.name
+    )
+
+    file_count = int(
+        artifact.get(
+            "file_count",
+            0,
+        )
+        or 0
+    )
+
+    size_bytes = int(
+        artifact.get(
+            "size_bytes",
+            0,
+        )
+        or artifact_path.stat().st_size
+    )
+
+    size_mb = (
+        size_bytes
+        / (1024 * 1024)
+    )
+
+    st.caption(
+        f"📦 {file_count} packaged files · {size_mb:.2f} MB"
+    )
+
+    with artifact_path.open(
+        "rb"
+    ) as handle:
+
+        st.download_button(
+            label=(
+                f"⬇️ Download {name}"
+            ),
+            data=handle.read(),
+            file_name=name,
+            mime="application/zip",
+            key=(
+                f"{key_prefix}-"
+                f"{hash(str(artifact_path))}"
+            ),
+            use_container_width=True,
+        )
+
+
+# =========================================================
 # DISPLAY CHAT HISTORY
 # =========================================================
 
@@ -1147,6 +1422,20 @@ def render_chat_history():
                 saved_tools = message.get(
                     "tools_used",
                     [],
+                )
+
+                saved_subagent_count = message.get(
+                    "subagent_count",
+                    0,
+                )
+
+                saved_subagents = message.get(
+                    "subagents_used",
+                    [],
+                )
+
+                saved_artifact = message.get(
+                    "artifact"
                 )
 
                 if saved_skills:
@@ -1207,9 +1496,29 @@ def render_chat_history():
                             )
                         )
 
+                render_subagent_summary(
+                    subagent_count=(
+                        saved_subagent_count
+                    ),
+                    subagents_used=(
+                        saved_subagents
+                    ),
+                )
+
             st.markdown(
                 message["content"]
             )
+
+            if message["role"] == "assistant":
+
+                render_artifact_download(
+                    locals().get(
+                        "saved_artifact"
+                    ),
+                    key_prefix=(
+                        "history-artifact"
+                    ),
+                )
 
             if message.get(
                 "files"
@@ -1484,6 +1793,20 @@ def render_generic_chat():
             [],
         )
 
+        subagent_count = result.get(
+            "subagent_count",
+            0,
+        )
+
+        subagents_used = result.get(
+            "subagents_used",
+            [],
+        )
+
+        artifact = result.get(
+            "artifact"
+        )
+
         pending_approval = (
             result.get(
                 "pending_approval"
@@ -1510,6 +1833,9 @@ def render_generic_chat():
         runtime_model = model
         rag_sources = []
         tools_used = []
+        subagent_count = 0
+        subagents_used = []
+        artifact = None
 
     with st.chat_message(
         "assistant"
@@ -1571,8 +1897,24 @@ def render_generic_chat():
                     )
                 )
 
+        render_subagent_summary(
+            subagent_count=(
+                subagent_count
+            ),
+            subagents_used=(
+                subagents_used
+            ),
+        )
+
         st.markdown(
             response
+        )
+
+        render_artifact_download(
+            artifact,
+            key_prefix=(
+                "current-artifact"
+            ),
         )
 
         if st.session_state.get(
@@ -1594,6 +1936,9 @@ def render_generic_chat():
             "runtime_model": runtime_model,
             "rag_sources": rag_sources,
             "tools_used": tools_used,
+            "subagent_count": subagent_count,
+            "subagents_used": subagents_used,
+            "artifact": artifact,
         }
     )
 

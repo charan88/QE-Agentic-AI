@@ -1,0 +1,26 @@
+{
+  "name": "parabank-autonomous-qe",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production-grade Playwright + TypeScript QE automation framework for ParaBank",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint \"src/**/*.ts\" \"tests/**/*.ts\" \"playwright.config.ts\"",
+    "test:smoke": "playwright test tests/ui/01-registration.spec.ts tests/ui/02-login.spec.ts --project=chromium",
+    "test:ui": "playwright test tests/ui --project=chromium",
+    "test:api": "playwright test tests/api --project=chromium",
+    "test:e2e": "playwright test tests/e2e --project=chromium",
+    "test": "playwright test --project=chromium",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@types/node": "^22.10.2",
+    "@typescript-eslint/eslint-plugin": "^8.18.1",
+    "@typescript-eslint/parser": "^8.18.1",
+    "dotenv": "^16.4.7",
+    "eslint": "^9.17.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

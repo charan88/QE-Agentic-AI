@@ -3,18 +3,24 @@ Simplified Generic Agent
 ========================
 
 Architecture:
-    user -> LangChain create_agent() -> tools -> create_agent() -> ... -> answer
+    user -> Deep Agents parent -> optional generic task() worker ->
+    controlled real-workspace tools -> validation -> answer
 
 State:
-    - LangGraph checkpointer stores conversation/agent state by thread_id.
-    - The real filesystem is the source of truth for project files.
+    - LangGraph checkpointer stores ONE autonomous task run by thread_id.
+    - A project path is NOT a permanent LangGraph thread identity.
+    - Every ordinary project request starts a fresh task-scoped run thread.
+      Only HITL resume continues the same run thread.
+    - The real filesystem is the persistent source of truth for project files.
+    - Compact project-level semantic memory is stored in SQLite by stable project
+      key and injected into fresh task runs; raw LangGraph tool history is not.
     - No _qe_generation_state.json, persistent generation manifest, bulk-debug
       engine, or custom coding state machine is used.
-    - A small generic generate_project_batch tool reuses only the useful bounded
-      generation ideas from the old implementation: compact plan, grouped file
-      outputs, immediate safe writes, filesystem-based resume, bounded
-      provider calls, one-shot truncation continuation, and evidence-based
-      completion.
+    - Writable subagents use ordinary ownership-scoped filesystem tools in one
+      coherent Deep Agents context. There is no nested planner/generator LLM,
+      generate_project_batch tool, compact project planner, or focused artifact
+      generation model. Tightly coupled files are created by the same coding
+      worker so interfaces and project-wide decisions stay in one context.
     - Original task objective/project root are stored as durable SQLite task
       metadata independent of messages.
     - Emergency checkpoint compaction bounds provider input without erasing
@@ -45,12 +51,23 @@ import os
 import re
 import sqlite3
 import threading
-import queue
 import time
+import zipfile
 from pathlib import Path
 from typing import Any, Optional
+import secrets
 
 from pydantic import BaseModel, Field
+
+from agents.subagents import (
+    CAPABILITY_EXECUTE,
+    CAPABILITY_FULL,
+    CAPABILITY_READ_ONLY,
+    CAPABILITY_WRITE,
+    get_allowed_subagent_tools,
+    get_max_subagent_concurrency,
+    get_subagent_policy_prompt,
+)
 
 from deepagents import create_deep_agent
 
@@ -84,18 +101,36 @@ from tools.registry import execute_tool
 from tools.mcp_tool import get_enabled_mcp_aliases
 
 
-GENERIC_AGENT_VERSION = "v37.6.2.3-paid-context-safe"
+GENERIC_AGENT_VERSION = "v37.6.4.13-latest-validator-wins"
 
 # One graph step is normally either a model step or a tool step.
 # This is a resource/safety bound, not a project-generation workflow.
 MAX_GRAPH_STEPS = 60
 GRAPH_STEP_TIMEOUT_SECONDS = 300
 
-LLM_INVOKE_TIMEOUT_SECONDS = int(
-    os.getenv("QE_ARTIFACT_LLM_TIMEOUT_SECONDS", "120")
+# Browser/integration validation may exceed the terminal tool's generic
+# one-minute default. Use a bounded 120s default (environment-configurable) so a
+# genuinely hung browser/webServer cannot freeze the approval UI for minutes.
+TEST_EXECUTION_TIMEOUT_SECONDS = max(
+    60,
+    min(
+        300,
+        int(os.getenv("QE_AGENT_TEST_TIMEOUT_SECONDS", "120")),
+    ),
 )
-LLM_HEARTBEAT_SECONDS = int(
-    os.getenv("QE_ARTIFACT_HEARTBEAT_SECONDS", "10")
+
+
+# Local post-validation diagnostics must remain bounded. This is intentionally
+# separate from external-target investigation. Deterministic local config
+# failures should normally require zero extra probe commands; ambiguous local
+# runtime failures may use at most one diagnostic command before returning
+# repair evidence to the parent.
+MAX_LOCAL_DIAGNOSTIC_COMMANDS = max(
+    0,
+    min(
+        2,
+        int(os.getenv("QE_AGENT_MAX_LOCAL_DIAGNOSTIC_COMMANDS", "1")),
+    ),
 )
 
 # Tool payload bounds keep weaker/provider-hosted models from trying to place
@@ -121,7 +156,17 @@ MAX_MODEL_CONTEXT_CHARS = int(
     os.getenv("QE_AGENT_CONTEXT_CHARS", "180000")
 )
 MAX_RECENT_MESSAGES = int(
-    os.getenv("QE_AGENT_RECENT_MESSAGES", "32")
+    os.getenv("QE_AGENT_RECENT_MESSAGES", "96")
+)
+
+# Message count is a secondary emergency guard only. Healthy checkpoints below
+# the character budget should not be compacted merely because a long tool-heavy
+# software-generation task crossed a small message-count threshold.
+MIN_CONTEXT_CHARS_FOR_MESSAGE_COUNT_COMPACTION = int(
+    os.getenv(
+        "QE_AGENT_MIN_CHARS_FOR_MESSAGE_COUNT_COMPACTION",
+        str(int(MAX_MODEL_CONTEXT_CHARS * 0.70)),
+    )
 )
 MAX_MESSAGE_CHARS = int(
     os.getenv("QE_AGENT_MESSAGE_CHARS", "6000")
@@ -135,24 +180,6 @@ MAX_TOOL_RESULT_CHARS = int(
 MAX_ORIGINAL_OBJECTIVE_CHARS = int(
     os.getenv("QE_AGENT_OBJECTIVE_CHARS", "6000")
 )
-
-# Focused generation workers receive only bounded dependency excerpts.
-MAX_ARTIFACT_CONTEXT_CHARS = 9000
-MAX_ARTIFACT_CONTEXT_PER_FILE_CHARS = 3000
-MAX_ARTIFACT_OUTPUT_CHARS = MAX_FILE_CHARS
-
-# One generic bounded project-generation call can plan many files, then ask the
-# focused worker for small groups. This reuses the useful v22-v25 idea (small
-# plan + immediate persistence + bounded recovery) without restoring the old
-# custom generation state machine or _qe_generation_state.json.
-MAX_BULK_FILES = 40
-DEFAULT_BULK_BATCH_SIZE = 3
-MAX_BULK_BATCH_SIZE = 5
-MAX_BULK_OBJECTIVE_CHARS = 6000
-MAX_BULK_TREE_CHARS = 3500
-MAX_BULK_PLAN_CHARS = 9000
-MAX_BULK_DEPENDENCY_CONTEXT_CHARS = 5000
-MAX_BULK_SINGLE_DEPENDENCY_CHARS = 1600
 
 # Internal accelerator state is never project content.
 PROTECTED_INTERNAL_DIR_NAMES = {".qe_agent"}
@@ -171,6 +198,34 @@ _TERMINAL_FILE_WRITE_PATTERNS = [
     re.compile(r"(?is)(?<![<])>>?\s*['\"]?[A-Za-z0-9_.\\/:-]+"),
 ]
 
+
+# Downloadable ZIP creation is runtime-owned. Models/subagents must never
+# create archives through terminal commands because that bypasses validation
+# gating, safety filtering, and the Streamlit artifact contract.
+_TERMINAL_ARCHIVE_WRITE_PATTERNS = [
+    re.compile(r"(?is)\bcompress-archive\b"),
+    re.compile(r"(?is)\bziparchivemode\b"),
+    re.compile(r"(?is)\bcreateentryfromfile\b"),
+    re.compile(r"(?is)\bzipfile\s*\]?\s*::\s*open\b"),
+    re.compile(r"(?is)\bzipfile\.zipfile\s*\("),
+    re.compile(r"(?is)\bshutil\.make_archive\s*\("),
+    re.compile(r"(?is)\bmake_archive\s*\("),
+]
+
+def _terminal_looks_like_archive_creation(
+    command: str,
+) -> bool:
+    value = str(
+        command
+        or ""
+    )
+
+    return any(
+        pattern.search(value)
+        for pattern in _TERMINAL_ARCHIVE_WRITE_PATTERNS
+    )
+
+
 _TERMINAL_INSPECTION_PATTERNS = [
     re.compile(r"(?is)^\s*(?:ls|dir|pwd|cd)(?:\s|$)"),
     re.compile(r"(?is)^\s*(?:get-childitem|get-location|set-location)(?:\s|$)"),
@@ -188,6 +243,56 @@ _SQLITE_CONNECTION = None
 # original task objective or project root.
 _TASK_METADATA_LOCK = threading.Lock()
 _TASK_METADATA_TABLE = "qe_agent_task_metadata"
+
+# Compact durable knowledge shared by fresh task-scoped runs for the SAME real
+# project. This is deliberately separate from LangGraph message/checkpoint
+# history: raw tool protocol stays task-scoped, while only bounded semantic
+# project knowledge survives across ordinary user turns.
+_PROJECT_MEMORY_LOCK = threading.Lock()
+_PROJECT_MEMORY_TABLE = "qe_agent_project_memory"
+MAX_PROJECT_MEMORY_CHARS = max(
+    2000,
+    min(
+        20000,
+        int(os.getenv("QE_AGENT_PROJECT_MEMORY_CHARS", "10000")),
+    ),
+)
+MAX_PROJECT_MEMORY_EVENTS = max(
+    4,
+    min(
+        30,
+        int(os.getenv("QE_AGENT_PROJECT_MEMORY_EVENTS", "12")),
+    ),
+)
+
+# Per-file commit locks protect real project mutations made by concurrent
+# parent/subagent tool calls inside this process.
+_FILE_LOCK_REGISTRY_GUARD = threading.Lock()
+_FILE_LOCK_REGISTRY: dict[str, threading.RLock] = {}
+
+# Short-lived capability tokens bind one delegated write worker to the exact
+# real-workspace paths granted by the parent. Write subagents cannot mint these
+# tokens because the registration tool is intentionally excluded from their
+# tool surface.
+_WRITE_SCOPE_REGISTRY_GUARD = threading.Lock()
+_WRITE_SCOPE_REGISTRY: dict[str, dict[str, Any]] = {}
+WRITE_SCOPE_TTL_SECONDS = max(
+    60,
+    int(os.getenv("QE_AGENT_WRITE_SCOPE_TTL_SECONDS", "1800")),
+)
+
+
+# Runtime-only external-target context. This is used only to prevent an HTTP(S)
+# hostname from being accidentally reinterpreted as a Windows filesystem path.
+_ACTIVE_EXTERNAL_HOSTS_GUARD = threading.Lock()
+_ACTIVE_EXTERNAL_HOSTS: set[str] = set()
+
+# Repairs must stay narrow. Directory-wide repair grants recreate the same
+# broad self-review behavior this architecture intentionally removed.
+MAX_REPAIR_OWNED_FILES = max(
+    1,
+    int(os.getenv("QE_AGENT_MAX_REPAIR_OWNED_FILES", "8")),
+)
 
 
 # =========================================================
@@ -422,6 +527,293 @@ def _delete_task_metadata(thread_id):
     return True
 
 
+def _ensure_project_memory_table():
+    """Create the compact project-memory table beside LangGraph checkpoints."""
+
+    _get_checkpointer()
+
+    if _SQLITE_CONNECTION is None:
+        return False
+
+    with _PROJECT_MEMORY_LOCK:
+        _SQLITE_CONNECTION.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS {_PROJECT_MEMORY_TABLE} (
+                project_key TEXT PRIMARY KEY,
+                project_root TEXT NOT NULL DEFAULT '',
+                memory_json TEXT NOT NULL DEFAULT '[]',
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            )
+            """
+        )
+        _SQLITE_CONNECTION.commit()
+
+    return True
+
+
+def _load_project_memory(project_root):
+    """Load bounded semantic memory for one real project path."""
+
+    root = str(project_root or "").strip()
+    if not root or not _ensure_project_memory_table():
+        return {
+            "project_key": "",
+            "project_root": root,
+            "events": [],
+        }
+
+    key = _project_key(root)
+
+    with _PROJECT_MEMORY_LOCK:
+        row = _SQLITE_CONNECTION.execute(
+            f"""
+            SELECT project_root, memory_json, created_at, updated_at
+            FROM {_PROJECT_MEMORY_TABLE}
+            WHERE project_key = ?
+            """,
+            (key,),
+        ).fetchone()
+
+    if not row:
+        return {
+            "project_key": key,
+            "project_root": root,
+            "events": [],
+        }
+
+    try:
+        events = json.loads(str(row[1] or "[]"))
+    except Exception:
+        events = []
+
+    if not isinstance(events, list):
+        events = []
+
+    clean_events = []
+    for item in events[-MAX_PROJECT_MEMORY_EVENTS:]:
+        if not isinstance(item, dict):
+            continue
+        clean_events.append(
+            {
+                "timestamp": float(item.get("timestamp", 0.0) or 0.0),
+                "summary": str(item.get("summary", "") or "")[:3000],
+                "validated": list(item.get("validated", []) or [])[:12],
+                "files_changed": list(item.get("files_changed", []) or [])[:30],
+            }
+        )
+
+    return {
+        "project_key": key,
+        "project_root": str(row[0] or root),
+        "events": clean_events,
+        "created_at": row[2],
+        "updated_at": row[3],
+    }
+
+
+def _project_memory_text(project_root):
+    """Render semantic project memory for safe model injection."""
+
+    memory = _load_project_memory(project_root)
+    events = list(memory.get("events", []) or [])
+    if not events:
+        return ""
+
+    lines = [
+        "PERSISTENT PROJECT MEMORY (semantic summary from prior completed task runs):"
+    ]
+
+    for index, event in enumerate(events[-MAX_PROJECT_MEMORY_EVENTS:], start=1):
+        summary = re.sub(
+            r"\s+",
+            " ",
+            str(event.get("summary", "") or "").strip(),
+        )
+        validated = [
+            str(item).strip()
+            for item in list(event.get("validated", []) or [])
+            if str(item).strip()
+        ]
+        files_changed = [
+            str(item).strip()
+            for item in list(event.get("files_changed", []) or [])
+            if str(item).strip()
+        ]
+
+        parts = []
+        if summary:
+            parts.append(summary)
+        if validated:
+            parts.append("Validated: " + "; ".join(validated))
+        if files_changed:
+            parts.append("Files changed: " + "; ".join(files_changed))
+
+        if parts:
+            lines.append(f"{index}. " + " | ".join(parts))
+
+    rendered = "\n".join(lines)
+    if len(rendered) > MAX_PROJECT_MEMORY_CHARS:
+        rendered = rendered[-MAX_PROJECT_MEMORY_CHARS:]
+        rendered = (
+            "PERSISTENT PROJECT MEMORY (older entries truncated):\n"
+            + rendered
+        )
+
+    return rendered
+
+
+def _project_memory_event_from_run(
+    project_root,
+    response_text,
+    tools_used,
+):
+    """Create one evidence-backed semantic event from a completed task run."""
+
+    root = str(project_root or "").strip()
+    if not root:
+        return None
+
+    validated = []
+    files_changed = []
+
+    for record in list(tools_used or []):
+        if not isinstance(record, dict):
+            continue
+
+        name = str(record.get("tool_name", "") or "").strip()
+        args = record.get("arguments", {}) or {}
+        result = record.get("result", {}) or {}
+
+        if not isinstance(args, dict):
+            args = {}
+        if not isinstance(result, dict):
+            result = {}
+
+        if name == "run_command":
+            command = str(args.get("command", "") or "").strip()
+            if command and result.get("success") is True:
+                validated.append(command + " = PASS")
+
+        if name in {
+            "workspace_write_file",
+            "workspace_write_file_chunk",
+            "workspace_replace_in_file",
+            "workspace_create_directory",
+        } and result.get("success") is True:
+            path = str(args.get("path", "") or "").strip()
+            if path:
+                files_changed.append(path)
+
+    validated = list(dict.fromkeys(validated))[:12]
+    files_changed = list(dict.fromkeys(files_changed))[:30]
+
+    summary = re.sub(
+        r"\s+",
+        " ",
+        str(response_text or "").strip(),
+    )
+    summary = summary[:3000]
+
+    if not summary and not validated and not files_changed:
+        return None
+
+    return {
+        "timestamp": time.time(),
+        "summary": summary,
+        "validated": validated,
+        "files_changed": files_changed,
+    }
+
+
+def _append_project_memory_event(
+    project_root,
+    event,
+):
+    """Append one bounded event to persistent project memory."""
+
+    root = str(project_root or "").strip()
+    if not root or not isinstance(event, dict) or not _ensure_project_memory_table():
+        return False
+
+    key = _project_key(root)
+    existing = _load_project_memory(root)
+    events = list(existing.get("events", []) or [])
+    events.append(event)
+    events = events[-MAX_PROJECT_MEMORY_EVENTS:]
+
+    encoded = json.dumps(
+        events,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+    while len(encoded) > MAX_PROJECT_MEMORY_CHARS and len(events) > 1:
+        events.pop(0)
+        encoded = json.dumps(
+            events,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+
+    now = time.time()
+    created_at = existing.get("created_at") or now
+
+    with _PROJECT_MEMORY_LOCK:
+        _SQLITE_CONNECTION.execute(
+            f"""
+            INSERT INTO {_PROJECT_MEMORY_TABLE}
+                (project_key, project_root, memory_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(project_key) DO UPDATE SET
+                project_root = excluded.project_root,
+                memory_json = excluded.memory_json,
+                updated_at = excluded.updated_at
+            """,
+            (
+                key,
+                root,
+                encoded[:MAX_PROJECT_MEMORY_CHARS],
+                created_at,
+                now,
+            ),
+        )
+        _SQLITE_CONNECTION.commit()
+
+    return True
+
+
+
+_REPAIR_CONTINUATION_RE = re.compile(
+    r"(?i)\b("
+    r"continue\s+(?:fixing|repairing)"
+    r"|fix\s+(?:the\s+)?(?:remaining|failed|failing)\s+test"
+    r"|repair\s+(?:the\s+)?(?:remaining|failed|failing)\s+test"
+    r"|override\s+(?:the\s+)?(?:task\s+)?repair\s+limit"
+    r"|reset\s+(?:the\s+)?(?:task\s+)?repair\s+limit"
+    r"|reset\s+(?:the\s+)?repair\s+budget"
+    r")\b"
+)
+
+
+def _repair_continuation_requested(
+    prompt,
+):
+    """Recognize an explicit user-authorized follow-up repair task.
+
+    This never disables the per-task safety cap. It only confirms that a new
+    ordinary user turn should receive a fresh task-scoped repair budget.
+    """
+    return bool(
+        _REPAIR_CONTINUATION_RE.search(
+            str(
+                prompt
+                or ""
+            )
+        )
+    )
+
+
 # =========================================================
 # THREAD ID
 # =========================================================
@@ -437,6 +829,17 @@ def _extract_windows_path(
     value = str(
         text
         or ""
+    )
+
+    # CRITICAL: remove HTTP(S) URL spans before scanning for drive-qualified
+    # paths. Without this, the ``s:/`` portion of ``https://...`` can be
+    # misread as a Windows ``S:`` drive and poison both thread identity and
+    # workspace routing.
+    value = re.sub(
+        r"https?://[^\s<>()\[\]{}\"']+",
+        " ",
+        value,
+        flags=re.I,
     )
 
     # Prefer quoted/backticked paths because spaces are unambiguous.
@@ -466,6 +869,23 @@ def _extract_windows_path(
         maxsplit=1,
     )[0]
 
+    # CRITICAL: unquoted Windows paths embedded in prose must stop at a
+    # sentence boundary. Previously this input:
+    #
+    #   D:\\QE Accelerator\\project. Apply the diagnosed fix...
+    #
+    # was parsed as one giant project path, poisoning project identity,
+    # validator lookup, repair-budget state, and ZIP eligibility.
+    candidate = re.split(
+        r"(?i)[.!?]\s+(?="
+        r"(?:apply|run|fix|validate|generate|create|install|execute|repair|"
+        r"package|archive|zip|give|return|continue|when|if|after|before|"
+        r"once|then|the|this|that)\b"
+        r")",
+        candidate,
+        maxsplit=1,
+    )[0]
+
     candidate = candidate.strip().rstrip(
         " \t\r\n.,;:"
     )
@@ -479,6 +899,16 @@ def _project_path_from_request_or_history(
     user_prompt: str,
     chat_history=None,
 ) -> str:
+    """Resolve the active project path for an ordinary continuation turn.
+
+    Current user text is authoritative. If the continuation is terse (for
+    example "continue fixing the remaining test"), recover the most recent
+    project path from chat history. Prefer user-authored paths, but fall back to
+    assistant-authored project/status messages because HITL-heavy chats may have
+    many assistant/tool messages between the original project request and the
+    next user continuation.
+    """
+
     path = _extract_windows_path(
         user_prompt
     )
@@ -486,8 +916,14 @@ def _project_path_from_request_or_history(
     if path:
         return path
 
+    history = list(
+        chat_history
+        or []
+    )
+
+    # First preference: most recent user-authored project path.
     for item in reversed(
-        list(chat_history or [])
+        history
     ):
         if not isinstance(
             item,
@@ -511,7 +947,68 @@ def _project_path_from_request_or_history(
         if path:
             return path
 
+    # Fallback: assistant messages often contain the authoritative project
+    # location after a long HITL workflow. This is path recovery only; it does
+    # not replay assistant/tool history as execution state.
+    for item in reversed(
+        history
+    ):
+        if not isinstance(
+            item,
+            dict,
+        ):
+            continue
+
+        if str(
+            item.get("role", "")
+            or ""
+        ).lower() != "assistant":
+            continue
+
+        path = _extract_windows_path(
+            item.get(
+                "content",
+                "",
+            )
+        )
+
+        if path:
+            return path
+
     return ""
+
+
+def _project_key(project_path: str) -> str:
+    """Stable non-checkpoint identity for one real project path."""
+
+    normalized = ntpath.normcase(
+        ntpath.normpath(
+            str(project_path or "").strip()
+        )
+    )
+    digest = hashlib.sha256(
+        ("project:" + normalized).encode("utf-8")
+    ).hexdigest()[:24]
+    return f"project-{digest}"
+
+
+def _new_project_run_thread_id(project_path: str) -> str:
+    """Create one fresh autonomous LangGraph run for an existing project.
+
+    Filesystem persistence belongs to the project path. LangGraph history belongs
+    only to one autonomous task execution. A later ordinary user request gets a
+    new run and therefore cannot replay old tool calls/repair loops.
+    """
+
+    project_key = _project_key(project_path)
+    run_id = secrets.token_hex(6)
+    return f"{project_key}-run-{run_id}"
+
+
+# Backward-compatible helper name for non-runtime callers/tests. It now returns
+# only the stable PROJECT KEY; generic_agent() deliberately creates a fresh run.
+def _project_thread_id(project_path: str) -> str:
+    return _project_key(project_path)
 
 
 def resolve_thread_id(
@@ -519,18 +1016,36 @@ def resolve_thread_id(
     chat_history=None,
     thread_id: Optional[str] = None,
 ) -> str:
-    """Resolve a stable LangGraph thread.
+    """Resolve a task-scoped LangGraph thread.
 
-    Priority:
-      1. Explicit thread_id supplied by the UI/caller.
-      2. A thread/conversation id already present in chat-history metadata.
-      3. Stable hash of an explicit Windows project path.
-      4. Stable hash of the first user turn available in chat history.
-      5. Stable hash of the current request.
+    Project filesystem identity and LangGraph execution identity are deliberately
+    separate:
+      - every ORDINARY project user turn starts a fresh run thread;
+      - resume_generic_agent() reuses the exact interrupted run thread;
+      - non-project chats may keep their explicit/chat thread continuity.
 
-    For project creation/debugging this means the same project path naturally
-    reuses the same persisted checkpoint after an interruption/restart.
+    This prevents a project from accumulating one permanent replayable tool
+    history while preserving all real files on disk.
     """
+
+    current_project_path = _extract_windows_path(
+        user_prompt
+    )
+
+    if current_project_path:
+        return _new_project_run_thread_id(
+            current_project_path
+        )
+
+    historical_project_path = _project_path_from_request_or_history(
+        "",
+        chat_history,
+    )
+
+    if historical_project_path:
+        return _new_project_run_thread_id(
+            historical_project_path
+        )
 
     explicit = str(
         thread_id
@@ -562,59 +1077,42 @@ def resolve_thread_id(
             if candidate:
                 return candidate
 
-    project_path = _project_path_from_request_or_history(
-        user_prompt,
-        chat_history,
-    )
+    first_user = ""
 
-    if project_path:
-        identity = (
-            "project:"
-            + ntpath.normcase(
-                ntpath.normpath(
-                    project_path
-                )
-            )
-        )
-        prefix = "project"
-    else:
-        first_user = ""
-
-        for item in list(
-            chat_history or []
+    for item in list(
+        chat_history or []
+    ):
+        if not isinstance(
+            item,
+            dict,
         ):
-            if not isinstance(
-                item,
-                dict,
-            ):
-                continue
+            continue
 
-            if str(
-                item.get("role", "")
-                or ""
-            ).lower() != "user":
-                continue
+        if str(
+            item.get("role", "")
+            or ""
+        ).lower() != "user":
+            continue
 
-            content = str(
-                item.get("content", "")
+        content = str(
+            item.get("content", "")
+            or ""
+        ).strip()
+
+        if content:
+            first_user = content
+            break
+
+    identity = (
+        "chat:"
+        + (
+            first_user
+            or str(
+                user_prompt
                 or ""
             ).strip()
-
-            if content:
-                first_user = content
-                break
-
-        identity = (
-            "chat:"
-            + (
-                first_user
-                or str(
-                    user_prompt
-                    or ""
-                ).strip()
-            )
         )
-        prefix = "chat"
+    )
 
     digest = hashlib.sha256(
         identity.encode(
@@ -622,7 +1120,8 @@ def resolve_thread_id(
         )
     ).hexdigest()[:24]
 
-    return f"{prefix}-{digest}"
+    return f"chat-{digest}"
+
 
 
 # =========================================================
@@ -652,6 +1151,30 @@ class CreateDirectoryArgs(
     path: str
 
 
+class RegisterWriteScopeArgs(
+    BaseModel
+):
+    owned_files: list[str] = Field(
+        default_factory=list,
+        max_length=50,
+    )
+    owned_directories: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+    )
+    label: str = Field(
+        default="write-subagent",
+        max_length=200,
+    )
+
+
+class OwnedCreateDirectoryArgs(
+    BaseModel
+):
+    path: str
+    ownership_token: str
+
+
 class ReadFileArgs(
     BaseModel
 ):
@@ -677,6 +1200,13 @@ class WriteFileArgs(
         max_length=MAX_WRITE_CHARS,
     )
     overwrite: bool = False
+    expected_sha256: Optional[str] = None
+
+
+class OwnedWriteFileArgs(
+    WriteFileArgs
+):
+    ownership_token: str
 
 
 class WriteFileChunkArgs(
@@ -688,6 +1218,13 @@ class WriteFileChunkArgs(
         max_length=MAX_WRITE_CHARS,
     )
     append: bool = False
+    expected_sha256: Optional[str] = None
+
+
+class OwnedWriteFileChunkArgs(
+    WriteFileChunkArgs
+):
+    ownership_token: str
 
 
 class ReplaceInFileArgs(
@@ -697,6 +1234,13 @@ class ReplaceInFileArgs(
     old_text: str
     new_text: str
     replace_all: bool = False
+    expected_sha256: Optional[str] = None
+
+
+class OwnedReplaceInFileArgs(
+    ReplaceInFileArgs
+):
+    ownership_token: str
 
 
 class SearchFilesArgs(
@@ -704,41 +1248,6 @@ class SearchFilesArgs(
 ):
     query: str
     path: str = "."
-
-
-class GenerateProjectFileArgs(
-    BaseModel
-):
-    path: str
-    instruction: str = Field(
-        min_length=10,
-        max_length=6000,
-    )
-    context_paths: list[str] = Field(
-        default_factory=list,
-        max_length=6,
-    )
-
-
-class GenerateProjectBatchArgs(
-    BaseModel
-):
-    project_root: str
-    objective: str = Field(
-        min_length=20,
-        max_length=MAX_BULK_OBJECTIVE_CHARS,
-    )
-    preserve_existing: bool = True
-    max_files: int = Field(
-        default=30,
-        ge=1,
-        le=MAX_BULK_FILES,
-    )
-    batch_size: int = Field(
-        default=DEFAULT_BULK_BATCH_SIZE,
-        ge=1,
-        le=MAX_BULK_BATCH_SIZE,
-    )
 
 
 class RunCommandArgs(
@@ -772,6 +1281,62 @@ class MCPCallToolArgs(
 # =========================================================
 # PATH / TOOL GUARDRAILS
 # =========================================================
+
+def _set_active_external_hosts(urls):
+    """Record only current-run HTTP(S) hostnames for path-confusion defense."""
+
+    hosts = set()
+
+    for raw in list(urls or []):
+        match = re.match(
+            r"(?is)^https?://(?P<host>[^/:?#]+)",
+            str(raw or "").strip(),
+        )
+        if not match:
+            continue
+
+        host = str(match.group("host") or "").strip().lower().rstrip(".")
+        if host:
+            hosts.add(host)
+
+    with _ACTIVE_EXTERNAL_HOSTS_GUARD:
+        _ACTIVE_EXTERNAL_HOSTS.clear()
+        _ACTIVE_EXTERNAL_HOSTS.update(hosts)
+
+
+def _active_external_hosts():
+    with _ACTIVE_EXTERNAL_HOSTS_GUARD:
+        return set(_ACTIVE_EXTERNAL_HOSTS)
+
+
+def _looks_like_url_derived_fake_windows_path(path: str) -> bool:
+    """Detect hostnames accidentally transformed into drive-qualified paths.
+
+    Example seen in runtime:
+        https://www.saucedemo.com/ -> s:\\www\\saucedemo.com
+
+    The check is scoped only to hostnames from the CURRENT user request, so a
+    legitimate unrelated S:\\www project is not globally blocked.
+    """
+
+    value = str(path or "").strip()
+
+    if not re.match(r"^[A-Za-z]:[\\/]", value):
+        return False
+
+    tail = value[3:].replace("/", "\\").strip("\\")
+    if not tail:
+        return False
+
+    compact_tail = re.sub(r"[^a-z0-9]", "", tail.lower())
+
+    for host in _active_external_hosts():
+        compact_host = re.sub(r"[^a-z0-9]", "", host.lower())
+        if compact_host and compact_tail.startswith(compact_host):
+            return True
+
+    return False
+
 
 def _normalize_tool_path(
     path: str,
@@ -856,6 +1421,31 @@ def _guard_project_path(
             "error": f"{operation} path is empty.",
         }
 
+    raw_value = str(path or "").strip()
+
+    if re.match(r"(?is)^https?://", raw_value):
+        return None, {
+            "success": False,
+            "url_path_confusion": True,
+            "error": (
+                "HTTP(S) URLs are external targets, not filesystem paths. "
+                "Use an execute/browser/HTTP capability for the URL."
+            ),
+            "path": raw_value,
+        }
+
+    if _looks_like_url_derived_fake_windows_path(normalized):
+        return None, {
+            "success": False,
+            "url_path_confusion": True,
+            "error": (
+                "This Windows-looking path matches an external hostname from "
+                "the current request and appears to be a URL-to-path conversion. "
+                "External targets must not be inspected with workspace tools."
+            ),
+            "path": normalized,
+        }
+
     normalized_lower = normalized.replace("/", "\\").lower()
 
     if (
@@ -918,10 +1508,12 @@ def _terminal_looks_like_filesystem_inspection(
 def _should_expose_mcp_tools(
     user_prompt: str,
 ) -> bool:
-    """Expose MCP only when the user actually asks for MCP/a named server.
+    """Expose MCP only for explicit positive MCP intent in the CURRENT turn.
 
-    This keeps unrelated servers out of ordinary local coding tasks while
-    preserving normal MCP use for requests that explicitly reference it.
+    Negative instructions such as "do not use MCP", "without MCP", or
+    "no MCP" always win. This prevents durable/original task wording from
+    widening the live tool surface when the current user explicitly disables
+    MCP for a continuation.
     """
 
     value = str(
@@ -929,149 +1521,67 @@ def _should_expose_mcp_tools(
         or ""
     ).lower()
 
-    if "mcp" in value:
+    negative_patterns = (
+        r"\bdo\s+not\s+use\s+mcp\b",
+        r"\bdon't\s+use\s+mcp\b",
+        r"\bwithout\s+mcp\b",
+        r"\bno\s+mcp\b",
+        r"\bdisable\s+mcp\b",
+        r"\bmcp\s+off\b",
+    )
+
+    if any(
+        re.search(pattern, value)
+        for pattern in negative_patterns
+    ):
+        return False
+
+    positive_patterns = (
+        r"\bplaywright\s+mcp\b",
+        r"\bmcp\s+server\b",
+        r"\bmcp\s+tool\b",
+        r"\busing\s+mcp\b",
+        r"\buse\s+mcp\b",
+        r"\bvia\s+mcp\b",
+        r"\bthrough\s+mcp\b",
+        r"\bmcp-backed\b",
+    )
+
+    if any(
+        re.search(pattern, value)
+        for pattern in positive_patterns
+    ):
         return True
 
-    try:
-        aliases = list(
-            get_enabled_mcp_aliases()
-            or []
+    # A Playwright build/automation request against a live HTTP(S) target
+    # materially benefits from browser-grounded investigation. Expose the MCP
+    # surface automatically when available so the execute investigator can
+    # discover/use the configured Playwright server. Explicit negative MCP
+    # instructions above still win.
+    playwright_external_build = (
+        "playwright" in value
+        and bool(
+            re.search(
+                r"https?://",
+                value,
+                flags=re.I,
+            )
         )
-    except Exception:
-        aliases = []
-
-    return any(
-        str(alias).strip().lower() in value
-        for alias in aliases
-        if str(alias).strip()
-    )
-
-
-
-
-# =========================================================
-# BOUNDED FOCUSED-MODEL INVOCATION
-# =========================================================
-
-class LLMInvocationTimeoutError(TimeoutError):
-    """A focused worker exceeded its wall-clock budget."""
-
-
-def _invoke_llm_with_timeout(
-    llm,
-    payload,
-    timeout_seconds=LLM_INVOKE_TIMEOUT_SECONDS,
-    operation_label="Focused LLM call",
-):
-    """Bound one focused provider call; never auto-spend a duplicate retry."""
-
-    result_queue = queue.Queue(maxsize=1)
-
-    def _worker():
-        try:
-            result_queue.put(("result", llm.invoke(payload)))
-        except BaseException as error:
-            result_queue.put(("error", error))
-
-    worker = threading.Thread(
-        target=_worker,
-        name="qe-focused-llm",
-        daemon=True,
-    )
-    worker.start()
-
-    started = time.monotonic()
-    timeout_seconds = float(timeout_seconds)
-    heartbeat = max(1.0, float(LLM_HEARTBEAT_SECONDS))
-    next_heartbeat = heartbeat
-
-    print(f"{operation_label} started | timeout={int(timeout_seconds)}s")
-
-    while True:
-        elapsed = time.monotonic() - started
-        remaining = timeout_seconds - elapsed
-
-        if remaining <= 0:
-            raise LLMInvocationTimeoutError(
-                f"{operation_label} exceeded {int(timeout_seconds)} seconds. "
-                "Filesystem progress is preserved; no automatic retry was started."
+        and any(
+            token in value
+            for token in (
+                "framework",
+                "automation",
+                "generate",
+                "create",
+                "build",
+                "test",
             )
-
-        try:
-            kind, value = result_queue.get(
-                timeout=min(max(0.05, next_heartbeat - elapsed), remaining)
-            )
-            break
-        except queue.Empty:
-            elapsed = time.monotonic() - started
-            if elapsed + 0.05 >= next_heartbeat:
-                print(f"{operation_label} still waiting... {int(elapsed)}s elapsed")
-                next_heartbeat += heartbeat
-
-    if kind == "error":
-        raise value
-
-    return value
-
-
-def _merge_continuation_without_duplicate_overlap(prefix, suffix, max_overlap=2000):
-    prefix = str(prefix or "").rstrip("\n")
-    suffix = str(suffix or "").lstrip("\n")
-
-    if not prefix:
-        return suffix
-    if not suffix:
-        return prefix
-
-    upper = min(len(prefix), len(suffix), int(max_overlap))
-    for overlap in range(upper, 0, -1):
-        if prefix[-overlap:] == suffix[:overlap]:
-            return prefix + suffix[overlap:]
-
-    return prefix + "\n" + suffix
-
-
-def _provider_reported_truncation(message):
-    metadata = getattr(message, "response_metadata", {}) or {}
-    values = [
-        metadata.get("finish_reason"),
-        metadata.get("stop_reason"),
-        metadata.get("finishReason"),
-    ]
-    return any(
-        str(value or "").lower()
-        in {"length", "max_tokens", "max_output_tokens", "max_tokens_reached"}
-        for value in values
+        )
     )
 
+    return playwright_external_build
 
-def _continue_truncated_artifact_once(worker, path, instruction, partial_content):
-    partial = str(partial_content or "")
-    tail = partial[-2600:]
-
-    response = _invoke_llm_with_timeout(
-        worker,
-        [
-            SystemMessage(
-                content=(
-                    "Continue exactly ONE truncated source file. Return ONLY "
-                    "the missing continuation text. Do not repeat the prefix, "
-                    "use Markdown fences, or explain."
-                )
-            ),
-            HumanMessage(
-                content=(
-                    f"TARGET FILE: {path}\n\n"
-                    f"ORIGINAL REQUIREMENT:\n{str(instruction)[:2500]}\n\n"
-                    f"EXACT TAIL ALREADY GENERATED:\n{tail}"
-                )
-            ),
-        ],
-        operation_label=f"Artifact continuation: {path}",
-    )
-
-    suffix = _strip_artifact_code_fence(_artifact_response_text(response))
-    return _merge_continuation_without_duplicate_overlap(partial, suffix)
 
 
 # =========================================================
@@ -1092,12 +1602,24 @@ def _clip_text_for_model(
 
 
 def _bound_command_result(result):
-    """Keep verbose test/build output from flooding subsequent model calls."""
+    """Keep verbose command output bounded and preserve timeout evidence.
+
+    Process-tree termination is owned by the terminal tool. This wrapper never
+    converts a timeout into success; callers can reliably stop the task instead
+    of entering a diagnostic loop.
+    """
 
     if not isinstance(result, dict):
         return result
 
     bounded = dict(result)
+
+    if bounded.get("timed_out") is True:
+        bounded["success"] = False
+        bounded.setdefault(
+            "error",
+            "Command timed out. Stop this task run; do not keep probing or retrying unchanged execution.",
+        )
 
     for key in (
         "stdout",
@@ -1215,6 +1737,620 @@ def _provider_error_kind(error):
 
 
 # =========================================================
+# HARD SUBAGENT WRITE OWNERSHIP
+# =========================================================
+
+def _canonical_owned_path(
+    path: str,
+) -> str:
+    """Normalize one ownership path for exact/ancestor comparisons."""
+
+    value = _normalize_tool_path(
+        path
+    )
+
+    if re.match(
+        r"^[A-Za-z]:[\\/]",
+        value,
+    ):
+        return ntpath.normcase(
+            ntpath.normpath(
+                value
+            )
+        ).rstrip("\\/")
+
+    return os.path.normcase(
+        os.path.abspath(
+            value
+        )
+    ).rstrip("\\/")
+
+
+def _prune_expired_write_scopes_locked():
+    now = time.monotonic()
+
+    expired = [
+        token
+        for token, scope in _WRITE_SCOPE_REGISTRY.items()
+        if float(scope.get("expires_at", 0.0) or 0.0) <= now
+    ]
+
+    for token in expired:
+        _WRITE_SCOPE_REGISTRY.pop(
+            token,
+            None,
+        )
+
+
+def native_register_subagent_write_scope(
+    owned_files=None,
+    owned_directories=None,
+    label="write-subagent",
+):
+    """Mint a short-lived write capability token for one delegated worker.
+
+    This tool is parent-only. Every subagent tool surface intentionally
+    excludes it, so workers cannot mint or widen their own authority.
+    """
+
+    normalized_files = sorted(
+        {
+            _canonical_owned_path(item)
+            for item in list(owned_files or [])
+            if str(item or "").strip()
+        }
+    )
+
+    normalized_directories = sorted(
+        {
+            _canonical_owned_path(item)
+            for item in list(owned_directories or [])
+            if str(item or "").strip()
+        }
+    )
+
+    normalized_label = str(
+        label
+        or "write-subagent"
+    )[:200]
+    is_repair_scope = bool(
+        re.search(r"(?i)\brepair\b", normalized_label)
+    )
+
+    if is_repair_scope and normalized_directories:
+        return {
+            "success": False,
+            "repair_scope_violation": True,
+            "error": (
+                "Repair workers must use exact owned_files, not directory-wide "
+                "ownership. Register only files implicated by concrete failure "
+                "evidence and their direct dependencies."
+            ),
+            "label": normalized_label,
+        }
+
+    if is_repair_scope and len(normalized_files) > MAX_REPAIR_OWNED_FILES:
+        return {
+            "success": False,
+            "repair_scope_violation": True,
+            "error": (
+                f"Repair scope exceeds MAX_REPAIR_OWNED_FILES="
+                f"{MAX_REPAIR_OWNED_FILES}. Split the repair into smaller, "
+                "evidence-backed passes."
+            ),
+            "label": normalized_label,
+            "owned_file_count": len(normalized_files),
+        }
+
+    if not normalized_files and not normalized_directories:
+        return {
+            "success": False,
+            "error": (
+                "At least one owned_file or owned_directory is required."
+            ),
+        }
+
+    repair_budget_error = _consume_task_repair_budget(
+        normalized_files,
+        normalized_directories,
+        normalized_label,
+    )
+    if repair_budget_error:
+        return repair_budget_error
+
+    for item in [
+        *normalized_files,
+        *normalized_directories,
+    ]:
+        _path, blocked = _guard_project_path(
+            item,
+            "register_subagent_write_scope",
+        )
+        if blocked:
+            return blocked
+
+    token = secrets.token_urlsafe(
+        24
+    )
+
+    expires_at = time.monotonic() + WRITE_SCOPE_TTL_SECONDS
+
+    with _WRITE_SCOPE_REGISTRY_GUARD:
+        _prune_expired_write_scopes_locked()
+
+        _WRITE_SCOPE_REGISTRY[token] = {
+            "owned_files": frozenset(
+                normalized_files
+            ),
+            "owned_directories": frozenset(
+                normalized_directories
+            ),
+            "label": normalized_label,
+            "expires_at": expires_at,
+        }
+
+    _print_tool(
+        "register_subagent_write_scope",
+        (
+            f"files={len(normalized_files)} "
+            f"dirs={len(normalized_directories)} "
+            f"label={str(label or '')[:80]}"
+        ),
+    )
+
+    return {
+        "success": True,
+        "ownership_token": token,
+        "owned_files": normalized_files,
+        "owned_directories": normalized_directories,
+        "expires_in_seconds": WRITE_SCOPE_TTL_SECONDS,
+        "label": normalized_label,
+    }
+
+
+def _write_scope_for_token(
+    ownership_token,
+):
+    token = str(
+        ownership_token
+        or ""
+    ).strip()
+
+    if not token:
+        return None
+
+    with _WRITE_SCOPE_REGISTRY_GUARD:
+        _prune_expired_write_scopes_locked()
+        scope = _WRITE_SCOPE_REGISTRY.get(
+            token
+        )
+
+        if not scope:
+            return None
+
+        return {
+            "owned_files": frozenset(
+                scope.get(
+                    "owned_files",
+                    (),
+                )
+            ),
+            "owned_directories": frozenset(
+                scope.get(
+                    "owned_directories",
+                    (),
+                )
+            ),
+            "label": str(
+                scope.get(
+                    "label",
+                    "",
+                )
+                or ""
+            ),
+        }
+
+
+def _path_is_within_directory(
+    target: str,
+    directory: str,
+) -> bool:
+    target_value = _canonical_owned_path(
+        target
+    )
+    directory_value = _canonical_owned_path(
+        directory
+    )
+
+    if target_value == directory_value:
+        return True
+
+    separator = (
+        "\\"
+        if re.match(
+            r"^[A-Za-z]:[\\/]",
+            directory_value,
+        )
+        else os.sep
+    )
+
+    return target_value.startswith(
+        directory_value.rstrip("\\/")
+        + separator
+    )
+
+
+def _ownership_allows_file(
+    scope,
+    path,
+) -> bool:
+    target = _canonical_owned_path(
+        path
+    )
+
+    if target in scope.get(
+        "owned_files",
+        frozenset(),
+    ):
+        return True
+
+    return any(
+        _path_is_within_directory(
+            target,
+            directory,
+        )
+        for directory in scope.get(
+            "owned_directories",
+            frozenset(),
+        )
+    )
+
+
+def _ownership_allows_directory(
+    scope,
+    path,
+) -> bool:
+    target = _canonical_owned_path(
+        path
+    )
+
+    # Explicit directory ownership grants this directory and descendants.
+    if any(
+        _path_is_within_directory(
+            target,
+            directory,
+        )
+        for directory in scope.get(
+            "owned_directories",
+            frozenset(),
+        )
+    ):
+        return True
+
+    # For exact-file ownership, allow creating only ancestor directories needed
+    # to materialize those owned files.
+    for owned_file in scope.get(
+        "owned_files",
+        frozenset(),
+    ):
+        parent = ntpath.dirname(
+            owned_file
+        ) if re.match(
+            r"^[A-Za-z]:[\\/]",
+            owned_file,
+        ) else os.path.dirname(
+            owned_file
+        )
+
+        if target == _canonical_owned_path(
+            parent
+        ):
+            return True
+
+        if _path_is_within_directory(
+            parent,
+            target,
+        ):
+            return True
+
+    return False
+
+
+def _require_write_ownership(
+    ownership_token,
+    path,
+    operation,
+    directory=False,
+):
+    """Return None when the trusted token owns the target, else an error."""
+
+    scope = _write_scope_for_token(
+        ownership_token
+    )
+
+    if scope is None:
+        return {
+            "success": False,
+            "ownership_violation": True,
+            "error": (
+                "A valid parent-issued ownership_token is required for "
+                f"subagent {operation}."
+            ),
+            "path": _normalize_tool_path(
+                path
+            ),
+        }
+
+    allowed = (
+        _ownership_allows_directory(
+            scope,
+            path,
+        )
+        if directory
+        else _ownership_allows_file(
+            scope,
+            path,
+        )
+    )
+
+    if allowed:
+        return None
+
+    return {
+        "success": False,
+        "ownership_violation": True,
+        "error": (
+            "The delegated write scope does not own this target. "
+            "The mutation was blocked before filesystem access."
+        ),
+        "path": _normalize_tool_path(
+            path
+        ),
+        "scope_label": scope.get(
+            "label",
+            "",
+        ),
+        "owned_files": sorted(
+            scope.get(
+                "owned_files",
+                (),
+            )
+        ),
+        "owned_directories": sorted(
+            scope.get(
+                "owned_directories",
+                (),
+            )
+        ),
+    }
+
+
+# =========================================================
+# LOW-LEVEL FILE VERSION / COMMIT LOCKS
+# =========================================================
+
+def _canonical_lock_path(
+    path: str,
+) -> str:
+    """Return one stable key for per-file locking."""
+
+    value = _normalize_tool_path(
+        path
+    )
+
+    if re.match(
+        r"^[A-Za-z]:[\\/]",
+        value,
+    ):
+        return ntpath.normcase(
+            ntpath.normpath(
+                value
+            )
+        )
+
+    try:
+        return os.path.normcase(
+            os.path.abspath(
+                value
+            )
+        )
+    except Exception:
+        return os.path.normcase(
+            value
+        )
+
+
+def _file_commit_lock(
+    path: str,
+) -> threading.RLock:
+    """Return the process-wide re-entrant commit lock for one real file."""
+
+    key = _canonical_lock_path(
+        path
+    )
+
+    with _FILE_LOCK_REGISTRY_GUARD:
+        lock = _FILE_LOCK_REGISTRY.get(
+            key
+        )
+
+        if lock is None:
+            lock = threading.RLock()
+            _FILE_LOCK_REGISTRY[key] = lock
+
+        return lock
+
+
+def _file_sha256(
+    path: str,
+) -> Optional[str]:
+    """Hash the current physical file, or return None when it does not exist."""
+
+    value = _normalize_tool_path(
+        path
+    )
+
+    try:
+        if not os.path.isfile(
+            value
+        ):
+            return None
+
+        digest = hashlib.sha256()
+
+        with open(
+            value,
+            "rb",
+        ) as handle:
+            while True:
+                block = handle.read(
+                    1024 * 1024
+                )
+
+                if not block:
+                    break
+
+                digest.update(
+                    block
+                )
+
+        return digest.hexdigest()
+
+    except FileNotFoundError:
+        return None
+
+
+def _normalize_expected_sha256(
+    expected_sha256,
+) -> Optional[str]:
+    value = str(
+        expected_sha256
+        or ""
+    ).strip().lower()
+
+    if not value:
+        return None
+
+    if not re.fullmatch(
+        r"[0-9a-f]{64}",
+        value,
+    ):
+        return ""
+
+    return value
+
+
+def _check_expected_version_locked(
+    path: str,
+    expected_sha256=None,
+    require_for_existing=True,
+):
+    """Verify optimistic concurrency while the caller holds the file lock.
+
+    Returns:
+        (current_sha256, conflict_result_or_none)
+    """
+
+    current_sha256 = _file_sha256(
+        path
+    )
+
+    expected = _normalize_expected_sha256(
+        expected_sha256
+    )
+
+    if expected == "":
+        return current_sha256, {
+            "success": False,
+            "write_conflict": True,
+            "error": (
+                "expected_sha256 must be a 64-character hexadecimal SHA-256 "
+                "value."
+            ),
+            "path": path,
+            "current_sha256": current_sha256,
+        }
+
+    if current_sha256 is None:
+        # A caller that expected an existing file is stale if the file vanished.
+        if expected is not None:
+            return current_sha256, {
+                "success": False,
+                "write_conflict": True,
+                "error": (
+                    "The target file no longer exists. Refusing a stale write."
+                ),
+                "path": path,
+                "expected_sha256": expected,
+                "current_sha256": None,
+            }
+
+        return current_sha256, None
+
+    if expected is None and require_for_existing:
+        return current_sha256, {
+            "success": False,
+            "write_conflict": True,
+            "error": (
+                "Existing-file mutation requires expected_sha256. Read the "
+                "latest file first, then retry using the sha256 returned by "
+                "workspace_read_file."
+            ),
+            "path": path,
+            "current_sha256": current_sha256,
+        }
+
+    if (
+        expected is not None
+        and current_sha256 != expected
+    ):
+        return current_sha256, {
+            "success": False,
+            "write_conflict": True,
+            "error": (
+                "The file changed after it was read. Refusing to overwrite "
+                "newer content. Re-read the file and retry against the latest "
+                "sha256."
+            ),
+            "path": path,
+            "expected_sha256": expected,
+            "current_sha256": current_sha256,
+        }
+
+    return current_sha256, None
+
+
+def _with_result_sha256(
+    result,
+    path,
+):
+    """Attach the committed file version to a successful mutation result."""
+
+    if not isinstance(
+        result,
+        dict,
+    ):
+        result = {
+            "success": True,
+            "result": result,
+        }
+    else:
+        result = dict(
+            result
+        )
+
+    if result.get(
+        "success",
+        not bool(result.get("error")),
+    ):
+        result["sha256"] = _file_sha256(
+            path
+        )
+
+    return result
+
+
+# =========================================================
 # NORMAL TOOL WRAPPERS
 # =========================================================
 
@@ -1298,34 +2434,441 @@ def native_list_directory(
     return result
 
 
-_VALIDATION_STATE = {"mutation_generation": 0, "successful": {}, "failures": {}}
-MAX_VALIDATION_REPAIR_ATTEMPTS = max(1, int(os.getenv("QE_AGENT_MAX_VALIDATION_REPAIRS", "2")))
+_VALIDATION_STATE = {
+    "mutation_generation": 0,
+    "validation_sequence": 0,
+    "successful": {},
+    "failures": {},
+}
+
+# Hard task-level repair budget. This is intentionally independent of
+# mutation_generation: changing a file must NOT reset the number of repair
+# delegations already consumed by the current autonomous task.
+MAX_TASK_REPAIR_CYCLES = max(
+    0,
+    int(os.getenv("QE_AGENT_MAX_TASK_REPAIR_CYCLES", "2")),
+)
+_TASK_REPAIR_STATE_LOCK = threading.Lock()
+_TASK_REPAIR_STATE: dict[str, dict[str, Any]] = {}
+
+
+def _canonical_project_key(path):
+    value = str(path or "").strip()
+    if not value:
+        return ""
+    return _canonical_owned_path(value)
+
+
+def _begin_task_repair_budget(project_root):
+    """Start one autonomous task budget. HITL resumes do not call this."""
+
+    key = _canonical_project_key(project_root)
+    if not key:
+        return
+
+    with _TASK_REPAIR_STATE_LOCK:
+        _TASK_REPAIR_STATE[key] = {
+            "repair_cycles": 0,
+            "awaiting_repair": False,
+        }
+
+    _reset_local_diagnostic_budget(project_root)
+
+
+def _matching_repair_project(paths):
+    targets = [
+        _canonical_owned_path(item)
+        for item in list(paths or [])
+        if str(item or "").strip()
+    ]
+
+    with _TASK_REPAIR_STATE_LOCK:
+        candidates = []
+        for root in _TASK_REPAIR_STATE:
+            if targets and all(
+                target == root or _path_is_within_directory(target, root)
+                for target in targets
+            ):
+                candidates.append(root)
+
+    if not candidates:
+        return ""
+
+    # Prefer the most-specific active task root.
+    return max(candidates, key=len)
+
+
+def _mark_task_validation_result(cwd, success):
+    key = _canonical_project_key(cwd)
+    if not key:
+        return
+
+    with _TASK_REPAIR_STATE_LOCK:
+        state = _TASK_REPAIR_STATE.get(key)
+        if state is None:
+            state = {"repair_cycles": 0, "awaiting_repair": False}
+            _TASK_REPAIR_STATE[key] = state
+
+        if success:
+            state["awaiting_repair"] = False
+        else:
+            state["awaiting_repair"] = True
+
+
+def _consume_task_repair_budget(owned_files, owned_directories, label):
+    """Consume one repair cycle after concrete validation failure evidence.
+
+    The decision does not depend on the model-provided label: if validation for
+    the active project failed and the next writable scope is inside that project,
+    it is a repair delegation and consumes the task-level budget.
+    """
+
+    paths = [*list(owned_files or []), *list(owned_directories or [])]
+    key = _matching_repair_project(paths)
+
+    if not key:
+        return None
+
+    with _TASK_REPAIR_STATE_LOCK:
+        state = _TASK_REPAIR_STATE.get(key)
+        if not state or not bool(state.get("awaiting_repair")):
+            return None
+
+        used = int(state.get("repair_cycles", 0))
+
+        if list(owned_directories or []):
+            return {
+                "success": False,
+                "repair_scope_violation": True,
+                "error": (
+                    "Post-validation repair must use exact owned_files. "
+                    "Directory-wide repair ownership is blocked regardless of label."
+                ),
+                "project_root": key,
+                "label": str(label or "")[:200],
+            }
+
+        if len(list(owned_files or [])) > MAX_REPAIR_OWNED_FILES:
+            return {
+                "success": False,
+                "repair_scope_violation": True,
+                "error": (
+                    f"Post-validation repair scope exceeds "
+                    f"MAX_REPAIR_OWNED_FILES={MAX_REPAIR_OWNED_FILES}. "
+                    "Use only files implicated by concrete failure evidence."
+                ),
+                "project_root": key,
+                "label": str(label or "")[:200],
+            }
+
+        if used >= MAX_TASK_REPAIR_CYCLES:
+            return {
+                "success": False,
+                "repair_limit_reached": True,
+                "error": (
+                    f"Task-level repair limit reached: {used}/"
+                    f"{MAX_TASK_REPAIR_CYCLES}. Stop creating repair workers "
+                    "and report the remaining validation blocker."
+                ),
+                "project_root": key,
+                "label": str(label or "")[:200],
+                "repair_cycles_used": used,
+                "repair_cycle_limit": MAX_TASK_REPAIR_CYCLES,
+            }
+
+        state["repair_cycles"] = used + 1
+        state["awaiting_repair"] = False
+
+        print(
+            "Task repair cycle:",
+            f"{state['repair_cycles']}/{MAX_TASK_REPAIR_CYCLES}",
+            "|", key,
+        )
+
+    return None
+
+
+
+# Duplicate unchanged-validator guard; separate from the overall task repair budget.
+MAX_VALIDATION_REPAIR_ATTEMPTS = max(
+    1,
+    int(os.getenv("QE_AGENT_MAX_UNCHANGED_VALIDATOR_RETRIES", "2")),
+)
 
 def _reset_validation_state():
+    """Manual validator-cache reset. Task repair budgets are separate."""
+
     _VALIDATION_STATE["mutation_generation"] = 0
+    _VALIDATION_STATE["validation_sequence"] = 0
     _VALIDATION_STATE["successful"] = {}
     _VALIDATION_STATE["failures"] = {}
+
 
 def _mark_workspace_mutation():
     _VALIDATION_STATE["mutation_generation"] += 1
 
+
 def _validator_key(command, cwd):
-    return str(cwd or "").replace("/", "\\").lower().strip() + "::" + re.sub(r"\s+", " ", str(command or "").strip())
+    return (
+        str(cwd or "").replace("/", "\\").lower().strip()
+        + "::"
+        + re.sub(r"\s+", " ", str(command or "").strip())
+    )
+
 
 def _cached_validator_success(command, cwd):
-    r = _VALIDATION_STATE["successful"].get(_validator_key(command, cwd))
-    return r if r and r.get("generation") == _VALIDATION_STATE["mutation_generation"] else None
+    record = _VALIDATION_STATE["successful"].get(
+        _validator_key(command, cwd)
+    )
+    return (
+        record
+        if record
+        and record.get("generation")
+        == _VALIDATION_STATE["mutation_generation"]
+        else None
+    )
+
+
+def _looks_like_validation_command(command):
+    value = str(command or "").lower()
+    return any(
+        token in value
+        for token in (
+            "typecheck",
+            "tsc ",
+            "tsc --",
+            " build",
+            "npm test",
+            "npm run test",
+            "npx playwright test",
+            "pytest",
+            "mvn test",
+            "gradle test",
+            " lint",
+        )
+    )
+
 
 def _record_validator(command, cwd, result):
     key = _validator_key(command, cwd)
-    if isinstance(result, dict) and result.get("success"):
-        _VALIDATION_STATE["successful"][key] = {"generation": _VALIDATION_STATE["mutation_generation"]}
-        _VALIDATION_STATE["failures"][key] = 0
+    generation = _VALIDATION_STATE["mutation_generation"]
+
+    _VALIDATION_STATE["validation_sequence"] = int(
+        _VALIDATION_STATE.get("validation_sequence", 0)
+    ) + 1
+    sequence = _VALIDATION_STATE["validation_sequence"]
+
+    validator_success = bool(
+        isinstance(result, dict) and result.get("success")
+    )
+    if _looks_like_validation_command(command):
+        _mark_task_validation_result(cwd, validator_success)
+        _mark_local_validation_failure(cwd, validator_success)
+
+    if validator_success:
+        _VALIDATION_STATE["successful"][key] = {
+            "generation": generation,
+            "sequence": sequence,
+        }
+        _VALIDATION_STATE["failures"].pop(
+            key,
+            None,
+        )
     else:
-        _VALIDATION_STATE["failures"][key] = int(_VALIDATION_STATE["failures"].get(key, 0)) + 1
+        previous = _VALIDATION_STATE["failures"].get(
+            key,
+            {},
+        )
+
+        if previous.get("generation") != generation:
+            count = 0
+        else:
+            count = int(previous.get("count", 0))
+
+        _VALIDATION_STATE["failures"][key] = {
+            "generation": generation,
+            "count": count + 1,
+            "sequence": sequence,
+        }
+
 
 def _validator_limit_reached(command, cwd):
-    return int(_VALIDATION_STATE["failures"].get(_validator_key(command, cwd), 0)) >= MAX_VALIDATION_REPAIR_ATTEMPTS
+    record = _VALIDATION_STATE["failures"].get(
+        _validator_key(command, cwd),
+        {},
+    )
+
+    if (
+        record.get("generation")
+        != _VALIDATION_STATE["mutation_generation"]
+    ):
+        return False
+
+    return (
+        int(record.get("count", 0))
+        >= MAX_VALIDATION_REPAIR_ATTEMPTS
+    )
+
+
+def _failed_static_prerequisite(cwd):
+    """Return failed typecheck/compile/build evidence for this mutation state."""
+
+    cwd_key = str(cwd or "").replace("/", "\\").lower().strip()
+    generation = _VALIDATION_STATE["mutation_generation"]
+
+    for key, record in _VALIDATION_STATE["failures"].items():
+        if record.get("generation") != generation:
+            continue
+
+        if not key.startswith(cwd_key + "::"):
+            continue
+
+        command = key.split("::", 1)[1].lower()
+
+        if any(
+            token in command
+            for token in (
+                "typecheck",
+                "tsc ",
+                "tsc --",
+                " compile",
+                " build",
+            )
+        ):
+            return {
+                "command": command,
+                "count": int(record.get("count", 0)),
+            }
+
+    return None
+
+
+def _looks_like_test_execution(command):
+    value = str(command or "").lower()
+    return any(
+        token in value
+        for token in (
+            "npm test",
+            "npm run test",
+            "npx playwright test",
+            "pytest",
+            "mvn test",
+            "gradle test",
+        )
+    )
+
+
+def _looks_like_local_diagnostic_command(command):
+    """Best-effort classifier for post-validation local diagnostic probes."""
+
+    value = str(command or "").strip().lower()
+
+    if not value:
+        return False
+
+    diagnostic_tokens = (
+        "invoke-webrequest",
+        "curl ",
+        "curl.exe ",
+        "get-nettcpconnection",
+        "netstat ",
+        "get-ciminstance win32_process",
+        "start-process",
+        "npm run dev",
+        "npm run serve",
+        "npm run preview",
+        "vite",
+    )
+
+    return any(token in value for token in diagnostic_tokens)
+
+
+_LOCAL_DIAGNOSTIC_STATE_LOCK = threading.Lock()
+_LOCAL_DIAGNOSTIC_STATE: dict[str, dict[str, Any]] = {}
+
+
+def _reset_local_diagnostic_budget(project_root):
+    key = _canonical_project_key(project_root)
+    if not key:
+        return
+
+    with _LOCAL_DIAGNOSTIC_STATE_LOCK:
+        _LOCAL_DIAGNOSTIC_STATE[key] = {
+            "commands_used": 0,
+            "validation_failed": False,
+        }
+
+
+def _mark_local_validation_failure(cwd, success):
+    key = _canonical_project_key(cwd)
+    if not key:
+        return
+
+    with _LOCAL_DIAGNOSTIC_STATE_LOCK:
+        state = _LOCAL_DIAGNOSTIC_STATE.setdefault(
+            key,
+            {
+                "commands_used": 0,
+                "validation_failed": False,
+            },
+        )
+
+        if success:
+            state["validation_failed"] = False
+            state["commands_used"] = 0
+        else:
+            state["validation_failed"] = True
+            state["commands_used"] = 0
+
+
+def _consume_local_diagnostic_budget(command, cwd):
+    if not _looks_like_local_diagnostic_command(command):
+        return None
+
+    key = _canonical_project_key(cwd)
+    if not key:
+        return None
+
+    with _LOCAL_DIAGNOSTIC_STATE_LOCK:
+        state = _LOCAL_DIAGNOSTIC_STATE.setdefault(
+            key,
+            {
+                "commands_used": 0,
+                "validation_failed": False,
+            },
+        )
+
+        if not bool(state.get("validation_failed")):
+            return None
+
+        used = int(state.get("commands_used", 0))
+
+        if used >= MAX_LOCAL_DIAGNOSTIC_COMMANDS:
+            return {
+                "success": False,
+                "diagnostic_limit_reached": True,
+                "error": (
+                    "Local post-validation diagnostic command limit reached. "
+                    "Inspect implicated configuration/source files and return "
+                    "repair evidence to the parent instead of running more "
+                    "server/probe commands."
+                ),
+                "project_root": key,
+                "diagnostic_commands_used": used,
+                "diagnostic_command_limit": MAX_LOCAL_DIAGNOSTIC_COMMANDS,
+                "command": str(command or ""),
+            }
+
+        state["commands_used"] = used + 1
+
+        print(
+            "Local diagnostic command:",
+            f"{state['commands_used']}/{MAX_LOCAL_DIAGNOSTIC_COMMANDS}",
+            "|",
+            key,
+        )
+
+    return None
 
 def native_create_directory(
     path,
@@ -1424,6 +2967,12 @@ def native_read_file(
         )
     )
 
+    # Full physical-file hash is returned even when content is only a bounded
+    # excerpt. Writable callers use this as their optimistic concurrency token.
+    bounded["sha256"] = _file_sha256(
+        path
+    )
+
     return bounded
 
 
@@ -1431,6 +2980,7 @@ def native_write_file(
     path,
     content,
     overwrite=False,
+    expected_sha256=None,
 ):
     path, blocked = _guard_project_path(
         path,
@@ -1443,27 +2993,48 @@ def native_write_file(
         "write_file",
         path,
     )
-    result = execute_tool(
-        "write_file",
-        {
-            "path": path,
-            "content": content,
-            "overwrite": overwrite,
-        },
+
+    lock = _file_commit_lock(
+        path
     )
-    if isinstance(result, dict) and result.get("success"):
-        _mark_workspace_mutation()
-    return result
+
+    with lock:
+        _current_sha256, conflict = _check_expected_version_locked(
+            path=path,
+            expected_sha256=expected_sha256,
+            require_for_existing=True,
+        )
+
+        if conflict:
+            return conflict
+
+        result = execute_tool(
+            "write_file",
+            {
+                "path": path,
+                "content": content,
+                "overwrite": overwrite,
+            },
+        )
+
+        result = _with_result_sha256(
+            result,
+            path,
+        )
+
+        if isinstance(result, dict) and result.get("success"):
+            _mark_workspace_mutation()
+
+        return result
+
+
 def native_write_file_chunk(
     path,
     content,
     append=False,
+    expected_sha256=None,
 ):
-    """Provider-safe bounded source-file writer.
-
-    The LLM emits <= 5000 characters per call. Python performs the physical
-    append/rewrite through the existing safe filesystem tools.
-    """
+    """Provider-safe bounded source-file writer with optimistic concurrency."""
 
     _print_tool(
         "write_file_chunk",
@@ -1503,84 +3074,118 @@ def native_write_file_chunk(
             ),
         }
 
-    if not append:
-        return execute_tool(
+    lock = _file_commit_lock(
+        path
+    )
+
+    with lock:
+        _current_sha256, conflict = _check_expected_version_locked(
+            path=path,
+            expected_sha256=expected_sha256,
+            require_for_existing=True,
+        )
+
+        if conflict:
+            return conflict
+
+        if not append:
+            result = execute_tool(
+                "write_file",
+                {
+                    "path": path,
+                    "content": content,
+                    "overwrite": True,
+                },
+            )
+
+            result = _with_result_sha256(
+                result,
+                path,
+            )
+
+            if isinstance(result, dict) and result.get("success"):
+                _mark_workspace_mutation()
+
+            return result
+
+        existing = execute_tool(
+            "read_file",
+            {
+                "path": path,
+                "max_chars": MAX_FILE_CHARS,
+            },
+        )
+
+        if (
+            not isinstance(
+                existing,
+                dict,
+            )
+            or existing.get(
+                "error"
+            )
+            or existing.get(
+                "success"
+            ) is False
+        ):
+            return {
+                "success": False,
+                "error": (
+                    "Cannot append because the existing target could not be read. "
+                    "Start the file with append=false."
+                ),
+                "read_result": existing,
+            }
+
+        current = str(
+            existing.get(
+                "content",
+                "",
+            )
+            or ""
+        )
+
+        if (
+            len(current)
+            + len(content)
+            > MAX_FILE_CHARS
+        ):
+            return {
+                "success": False,
+                "error": (
+                    f"Cumulative file size exceeds {MAX_FILE_CHARS} characters."
+                ),
+            }
+
+        result = execute_tool(
             "write_file",
             {
                 "path": path,
-                "content": content,
+                "content": (
+                    current
+                    + content
+                ),
                 "overwrite": True,
             },
         )
 
-    existing = execute_tool(
-        "read_file",
-        {
-            "path": path,
-            "max_chars": MAX_FILE_CHARS,
-        },
-    )
-
-    if (
-        not isinstance(
-            existing,
-            dict,
+        result = _with_result_sha256(
+            result,
+            path,
         )
-        or existing.get(
-            "error"
-        )
-        or existing.get(
-            "success"
-        ) is False
-    ):
-        return {
-            "success": False,
-            "error": (
-                "Cannot append because the existing target could not be read. "
-                "Start the file with append=false."
-            ),
-            "read_result": existing,
-        }
 
-    current = str(
-        existing.get(
-            "content",
-            "",
-        )
-        or ""
-    )
+        if isinstance(result, dict) and result.get("success"):
+            _mark_workspace_mutation()
 
-    if (
-        len(current)
-        + len(content)
-        > MAX_FILE_CHARS
-    ):
-        return {
-            "success": False,
-            "error": (
-                f"Cumulative file size exceeds {MAX_FILE_CHARS} characters."
-            ),
-        }
+        return result
 
-    result = execute_tool(
-        "write_file",
-        {
-            "path": path,
-            "content": (
-                current
-                + content
-            ),
-            "overwrite": True,
-        },
-    )
-    if isinstance(result, dict) and result.get("success"):
-        _mark_workspace_mutation()
-    return result
+
 def native_replace_in_file(
     path,
     old_text,
     new_text,
     replace_all=False,
+    expected_sha256=None,
 ):
     path, blocked = _guard_project_path(
         path,
@@ -1593,18 +3198,42 @@ def native_replace_in_file(
         "replace_in_file",
         path,
     )
-    result = execute_tool(
-        "replace_in_file",
-        {
-            "path": path,
-            "old_text": old_text,
-            "new_text": new_text,
-            "replace_all": replace_all,
-        },
+
+    lock = _file_commit_lock(
+        path
     )
-    if isinstance(result, dict) and result.get("success"):
-        _mark_workspace_mutation()
-    return result
+
+    with lock:
+        _current_sha256, conflict = _check_expected_version_locked(
+            path=path,
+            expected_sha256=expected_sha256,
+            require_for_existing=True,
+        )
+
+        if conflict:
+            return conflict
+
+        result = execute_tool(
+            "replace_in_file",
+            {
+                "path": path,
+                "old_text": old_text,
+                "new_text": new_text,
+                "replace_all": replace_all,
+            },
+        )
+
+        result = _with_result_sha256(
+            result,
+            path,
+        )
+
+        if isinstance(result, dict) and result.get("success"):
+            _mark_workspace_mutation()
+
+        return result
+
+
 def native_search_files(
     query,
     path=".",
@@ -1654,938 +3283,188 @@ def native_search_files(
 
 
 # =========================================================
-# FOCUSED ARTIFACT GENERATION WORKER
+# OWNERSHIP-ENFORCED WRITE-SUBAGENT WRAPPERS
 # =========================================================
 
-def _artifact_response_text(message):
-    """Extract plain text from a focused generation-model response."""
+def owned_create_directory(
+    path,
+    ownership_token,
+):
+    violation = _require_write_ownership(
+        ownership_token=ownership_token,
+        path=path,
+        operation="create_directory",
+        directory=True,
+    )
 
-    content = getattr(message, "content", message)
+    if violation:
+        return violation
 
-    if isinstance(content, str):
-        return content
-
-    if isinstance(content, list):
-        parts = []
-
-        for item in content:
-            if isinstance(item, str):
-                parts.append(item)
-            elif isinstance(item, dict):
-                value = (
-                    item.get("text")
-                    or item.get("content")
-                    or item.get("output_text")
-                )
-                if value:
-                    parts.append(str(value))
-
-        return "\n".join(parts)
-
-    return str(content or "")
+    return native_create_directory(
+        path
+    )
 
 
-def _strip_artifact_code_fence(content):
-    """Remove one outer Markdown code fence if the model added it."""
+def owned_write_file(
+    path,
+    content,
+    overwrite=False,
+    expected_sha256=None,
+    ownership_token=None,
+):
+    violation = _require_write_ownership(
+        ownership_token=ownership_token,
+        path=path,
+        operation="write_file",
+    )
 
-    value = str(content or "").strip()
+    if violation:
+        return violation
+
+    return native_write_file(
+        path=path,
+        content=content,
+        overwrite=overwrite,
+        expected_sha256=expected_sha256,
+    )
+
+
+def owned_write_file_chunk(
+    path,
+    content,
+    append=False,
+    expected_sha256=None,
+    ownership_token=None,
+):
+    violation = _require_write_ownership(
+        ownership_token=ownership_token,
+        path=path,
+        operation="write_file_chunk",
+    )
+
+    if violation:
+        return violation
+
+    return native_write_file_chunk(
+        path=path,
+        content=content,
+        append=append,
+        expected_sha256=expected_sha256,
+    )
+
+
+def owned_replace_in_file(
+    path,
+    old_text,
+    new_text,
+    replace_all=False,
+    expected_sha256=None,
+    ownership_token=None,
+):
+    violation = _require_write_ownership(
+        ownership_token=ownership_token,
+        path=path,
+        operation="replace_in_file",
+    )
+
+    if violation:
+        return violation
+
+    return native_replace_in_file(
+        path=path,
+        old_text=old_text,
+        new_text=new_text,
+        replace_all=replace_all,
+        expected_sha256=expected_sha256,
+    )
+
+
+def _extract_http_urls(text: str) -> list[str]:
+    """Return de-duplicated HTTP(S) URLs mentioned by the user."""
+
+    urls = re.findall(
+        r"https?://[^\s<>()\[\]{}\"']+",
+        str(text or ""),
+        flags=re.I,
+    )
+
+    cleaned = []
+    seen = set()
+
+    for raw in urls:
+        value = raw.rstrip(".,;:!?")
+        key = value.lower()
+
+        if value and key not in seen:
+            seen.add(key)
+            cleaned.append(value)
+
+    return cleaned
+
+
+def _normalize_windows_validation_command(command: str) -> str:
+    """Normalize common model-produced Windows command-chain mistakes.
+
+    Rules:
+    - Explicit ``powershell ... -Command`` and existing ``cmd /c`` commands are
+      left untouched.
+    - The known PowerShell ``$LASTEXITCODE`` npm pattern becomes a fail-fast
+      ``cmd /c "... && ..."`` chain.
+    - Simple semicolon-separated Windows commands (npm/npx/where.exe/node)
+      become a ``cmd /c`` chain. Validation-like chains use ``&&``; discovery
+      chains use ``&`` so one missing executable does not suppress the rest.
+    """
+
+    value = str(command or "").strip()
+
+    if not value:
+        return value
+
+    lowered = value.lower()
+
+    if lowered.startswith("powershell ") or lowered.startswith("powershell.exe "):
+        return value
+
+    if lowered.startswith("cmd /c ") or lowered.startswith("cmd.exe /c "):
+        return value
 
     match = re.fullmatch(
-        r"```(?:[A-Za-z0-9_+.-]+)?\s*\n?(.*?)\n?```",
+        r"""(?is)\s*(npm\s+run\s+[^;\r\n{}]+?)\s*;\s*
+        if\s*\(\s*\$LASTEXITCODE\s*-eq\s*0\s*\)\s*\{\s*
+        (npm\s+run\s+[^}\r\n]+?)\s*\}\s*""",
         value,
-        flags=re.S,
+        flags=re.X,
     )
 
     if match:
-        return match.group(1)
+        first = re.sub(r"\s+", " ", match.group(1)).strip()
+        second = re.sub(r"\s+", " ", match.group(2)).strip()
+        return f'cmd /c "{first} && {second}"'
+
+    simple_parts = [
+        part.strip()
+        for part in value.split(";")
+        if part.strip()
+    ]
+
+    if len(simple_parts) >= 2:
+        allowed_prefix = re.compile(
+            r"(?is)^(?:npm(?:\.cmd)?(?:\s+run)?|npx(?:\.cmd)?|where(?:\.exe)?|"
+            r"node(?:\.exe)?|pnpm(?:\.cmd)?|yarn(?:\.cmd)?|playwright-cli)(?:\s|$)"
+        )
+
+        if all(allowed_prefix.match(part) for part in simple_parts):
+            validation_like = any(
+                re.search(
+                    r"(?i)\b(?:test|typecheck|build|compile|lint)\b",
+                    part,
+                )
+                for part in simple_parts
+            )
+            separator = " && " if validation_like else " & "
+            return 'cmd /c "' + separator.join(simple_parts) + '"'
 
     return value
-
-
-def _load_artifact_context(context_paths):
-    """Read a very small bounded set of REAL workspace dependency excerpts."""
-
-    sections = []
-    remaining = MAX_ARTIFACT_CONTEXT_CHARS
-
-    for raw_path in list(context_paths or [])[:6]:
-        path, blocked = _guard_project_path(
-            raw_path,
-            "generate_project_file context",
-        )
-
-        if blocked:
-            continue
-
-        per_file = min(
-            MAX_ARTIFACT_CONTEXT_PER_FILE_CHARS,
-            remaining,
-        )
-
-        result = execute_tool(
-            "read_file",
-            {
-                "path": path,
-                "max_chars": per_file,
-            },
-        )
-
-        if not isinstance(result, dict):
-            continue
-
-        content = str(
-            result.get("content", "")
-            or ""
-        )
-
-        if not content:
-            continue
-
-        snippet = content[:per_file]
-        sections.append(
-            f"CONTEXT FILE: {path}\n{snippet}"
-        )
-        remaining -= len(snippet)
-
-        if remaining <= 0:
-            break
-
-    return "\n\n".join(sections)
-
-
-def _make_artifact_generator(
-    provider,
-    model,
-):
-    """Create one focused file-generation function for this agent run.
-
-    The Deep Agent emits only a small path + instruction tool call. This worker
-    performs the large source-code generation in a separate LLM invocation,
-    outside the agent's native tool-call arguments, then writes the completed
-    artifact through the existing protected filesystem layer.
-    """
-
-    configured_provider = str(
-        os.getenv("QE_ARTIFACT_PROVIDER", "")
-        or provider
-        or ""
-    ).strip()
-
-    configured_model = str(
-        os.getenv("QE_ARTIFACT_MODEL", "")
-        or model
-        or ""
-    ).strip()
-
-    def generate_project_file(
-        path,
-        instruction,
-        context_paths=None,
-    ):
-        path, blocked = _guard_project_path(
-            path,
-            "generate_project_file",
-        )
-
-        if blocked:
-            return blocked
-
-        instruction_text = str(
-            instruction
-            or ""
-        ).strip()
-
-        if not instruction_text:
-            return {
-                "success": False,
-                "error": "Artifact generation instruction is empty.",
-                "path": path,
-            }
-
-        _print_tool(
-            "generate_project_file",
-            path,
-        )
-
-        context = _load_artifact_context(
-            context_paths
-            or []
-        )
-
-        worker = get_llm(
-            provider=configured_provider,
-            model=configured_model,
-        )
-
-        system = (
-            "You are a focused source-file generation worker. "
-            "Generate exactly ONE complete file for the requested path. "
-            "Return ONLY the raw file contents: no Markdown fences, no "
-            "explanation, no preamble, no trailing commentary. "
-            "Do not call tools. Do not describe what you would do. "
-            "Produce production-quality code/content that satisfies the "
-            "instruction and is consistent with any supplied context files. "
-            "The parent Deep Agent owns planning and validation; your only "
-            "job is to produce this one artifact."
-        )
-
-        user = (
-            f"TARGET FILE:\n{path}\n\n"
-            f"INSTRUCTION:\n{instruction_text}"
-        )
-
-        if context:
-            user += (
-                "\n\nRELATED REAL PROJECT CONTEXT:\n"
-                + context
-            )
-
-        try:
-            response = _invoke_llm_with_timeout(
-                worker,
-                [
-                    SystemMessage(
-                        content=system
-                    ),
-                    HumanMessage(
-                        content=user
-                    ),
-                ],
-                operation_label=f"Artifact generation: {path}",
-            )
-        except Exception as error:
-            return {
-                "success": False,
-                "path": path,
-                "error": str(error),
-                "error_kind": _provider_error_kind(error),
-                "artifact_provider": configured_provider,
-                "artifact_model": configured_model,
-                "retry_recommended": False,
-            }
-
-        content = _strip_artifact_code_fence(
-            _artifact_response_text(
-                response
-            )
-        )
-
-        if content.strip() and _provider_reported_truncation(response):
-            try:
-                content = _continue_truncated_artifact_once(
-                    worker,
-                    path,
-                    instruction_text,
-                    content,
-                )
-            except Exception as continuation_error:
-                return {
-                    "success": False,
-                    "path": path,
-                    "error": str(continuation_error),
-                    "error_kind": _provider_error_kind(continuation_error),
-                    "partial_generated_chars": len(content),
-                    "artifact_provider": configured_provider,
-                    "artifact_model": configured_model,
-                    "retry_recommended": False,
-                }
-
-        if not content.strip():
-            return {
-                "success": False,
-                "error": "The artifact generation model returned empty content.",
-                "path": path,
-                "provider": configured_provider,
-                "model": configured_model,
-            }
-
-        if len(content) > MAX_ARTIFACT_OUTPUT_CHARS:
-            return {
-                "success": False,
-                "error": (
-                    "Generated artifact exceeds the configured maximum size "
-                    f"of {MAX_ARTIFACT_OUTPUT_CHARS} characters."
-                ),
-                "path": path,
-                "generated_chars": len(content),
-            }
-
-        result = execute_tool(
-            "write_file",
-            {
-                "path": path,
-                "content": content,
-                "overwrite": True,
-            },
-        )
-
-        if not isinstance(result, dict):
-            result = {
-                "success": True,
-                "result": result,
-            }
-
-        result = dict(result)
-        result.setdefault(
-            "success",
-            not bool(result.get("error")),
-        )
-        result["path"] = path
-        result["generated_chars"] = len(content)
-        result["artifact_provider"] = configured_provider
-        result["artifact_model"] = configured_model
-
-        return result
-
-    return generate_project_file
-
-
-
-# =========================================================
-# BOUNDED PROJECT GENERATION
-# =========================================================
-
-class _ProjectPlanFile(BaseModel):
-    path: str
-    purpose: str = ""
-    depends_on: list[str] = Field(
-        default_factory=list,
-        max_length=12,
-    )
-
-
-class _ProjectPlan(BaseModel):
-    architecture: str = ""
-    files: list[_ProjectPlanFile] = Field(
-        default_factory=list,
-        max_length=MAX_BULK_FILES,
-    )
-
-
-def _extract_json_object(text):
-    value = str(text or "").strip()
-
-    if value.startswith("```"):
-        value = re.sub(
-            r"^```(?:json)?\s*",
-            "",
-            value,
-            flags=re.I,
-        )
-        value = re.sub(
-            r"\s*```$",
-            "",
-            value,
-        )
-
-    try:
-        parsed = json.loads(value)
-        if isinstance(parsed, dict):
-            return parsed
-    except Exception:
-        pass
-
-    start = value.find("{")
-    end = value.rfind("}")
-
-    if start >= 0 and end > start:
-        return json.loads(value[start:end + 1])
-
-    raise ValueError("The project planner did not return a JSON object.")
-
-
-def _plan_project_files(
-    worker,
-    project_root,
-    objective,
-    tree,
-    preserve_existing,
-    max_files,
-):
-    """One compact architecture call: paths/purposes/dependencies only."""
-
-    system = (
-        "You are a compact software-project planner. Return ONLY valid JSON. "
-        "Do not generate source-code contents. Plan the minimum coherent set "
-        "of files required to satisfy the objective. Keep paths relative to "
-        "project_root. Avoid unnecessary boilerplate. Dependencies must name "
-        "other relative file paths from the same plan."
-    )
-
-    user = (
-        f"PROJECT ROOT:\n{project_root}\n\n"
-        f"OBJECTIVE:\n{str(objective)[:MAX_BULK_OBJECTIVE_CHARS]}\n\n"
-        "CURRENT REAL FILESYSTEM TREE (may be empty/partial):\n"
-        f"{str(tree or '')[:MAX_BULK_TREE_CHARS]}\n\n"
-        f"PRESERVE EXISTING FILES: {bool(preserve_existing)}\n"
-        f"MAXIMUM FILES: {int(max_files)}\n\n"
-        "Return exactly this JSON shape:\n"
-        "{\n"
-        '  "architecture": "short implementation summary",\n'
-        '  "files": [\n'
-        '    {"path": "relative/path.ext", "purpose": "what this file must do", '
-        '"depends_on": ["relative/dependency.ext"]}\n'
-        "  ]\n"
-        "}"
-    )
-
-    response = _invoke_llm_with_timeout(
-        worker,
-        [
-            SystemMessage(content=system),
-            HumanMessage(content=user),
-        ],
-        operation_label="Compact project planning",
-    )
-
-    payload = _extract_json_object(
-        _artifact_response_text(response)
-    )
-
-    plan = _ProjectPlan.model_validate(payload)
-
-    normalized_files = []
-    seen = set()
-
-    for item in plan.files[:max_files]:
-        relative = _safe_relative_project_path(item.path)
-        key = relative.lower()
-
-        if key in seen:
-            continue
-
-        seen.add(key)
-
-        dependencies = []
-        for dep in list(item.depends_on or [])[:12]:
-            try:
-                dependencies.append(
-                    _safe_relative_project_path(dep)
-                )
-            except Exception:
-                continue
-
-        normalized_files.append(
-            {
-                "path": relative,
-                "purpose": str(item.purpose or "").strip(),
-                "depends_on": dependencies,
-            }
-        )
-
-    if not normalized_files:
-        raise ValueError("The project planner returned no usable files.")
-
-    return {
-        "architecture": str(plan.architecture or "").strip()[:3000],
-        "files": normalized_files,
-    }
-
-
-def _dependency_context_for_batch(
-    project_root,
-    entries,
-):
-    """Read only direct dependency excerpts for the current generation batch."""
-
-    dependencies = []
-    seen = set()
-
-    for entry in entries:
-        for dep in list(entry.get("depends_on", []) or []):
-            key = str(dep).lower()
-            if key and key not in seen:
-                seen.add(key)
-                dependencies.append(dep)
-
-    sections = []
-    remaining = MAX_BULK_DEPENDENCY_CONTEXT_CHARS
-
-    for relative in dependencies:
-        if remaining <= 0:
-            break
-
-        full_path = _join_project_root(
-            project_root,
-            relative,
-        )
-
-        per_file = min(
-            MAX_BULK_SINGLE_DEPENDENCY_CHARS,
-            remaining,
-        )
-
-        result = execute_tool(
-            "read_file",
-            {
-                "path": full_path,
-                "max_chars": per_file,
-            },
-        )
-
-        if _result_is_missing_file(result):
-            continue
-
-        content = str(
-            result.get("content", "")
-            or ""
-        )[:per_file]
-
-        if not content:
-            continue
-
-        sections.append(
-            f"DEPENDENCY: {relative}\n{content}"
-        )
-        remaining -= len(content)
-
-    return "\n\n".join(sections)
-
-
-def _parse_complete_file_blocks(text):
-    """Salvage every COMPLETE file block; ignore any truncated tail."""
-
-    value = str(text or "")
-    pattern = re.compile(
-        r"(?ms)^<<<FILE:(?P<path>[^\r\n>]+)>>>\s*\n"
-        r"(?P<content>.*?)"
-        r"\n?^<<<END_FILE>>>\s*$"
-    )
-
-    files = []
-
-    for match in pattern.finditer(value):
-        try:
-            relative = _safe_relative_project_path(
-                match.group("path").strip()
-            )
-        except Exception:
-            continue
-
-        content = match.group("content")
-
-        files.append(
-            {
-                "path": relative,
-                "content": content,
-            }
-        )
-
-    return files
-
-
-def _write_generated_file(
-    project_root,
-    relative_path,
-    content,
-    overwrite=True,
-):
-    full_path = _join_project_root(
-        project_root,
-        relative_path,
-    )
-
-    parent = (
-        ntpath.dirname(full_path)
-        if re.match(r"^[A-Za-z]:[\\/]", full_path)
-        else str(Path(full_path).parent)
-    )
-
-    if parent:
-        execute_tool(
-            "create_directory",
-            {"path": parent},
-        )
-
-    return execute_tool(
-        "write_file",
-        {
-            "path": full_path,
-            "content": str(content or ""),
-            "overwrite": bool(overwrite),
-        },
-    )
-
-
-def _generate_project_batch_call(
-    worker,
-    project_root,
-    objective,
-    architecture,
-    entries,
-):
-    """Generate a small group of complete files in one focused model call."""
-
-    dependency_context = _dependency_context_for_batch(
-        project_root,
-        entries,
-    )
-
-    file_contract = "\n".join(
-        (
-            f"- {entry['path']}: {entry.get('purpose', '')}"
-            + (
-                f" | depends_on={entry.get('depends_on', [])}"
-                if entry.get("depends_on")
-                else ""
-            )
-        )
-        for entry in entries
-    )
-
-    system = (
-        "You are a focused multi-file software artifact worker. Generate only "
-        "the requested files. Do not call tools. Do not explain. Every file "
-        "must be complete and production-quality. Return file blocks exactly "
-        "using <<<FILE:relative/path>>> followed by raw contents and "
-        "<<<END_FILE>>>. Do not use Markdown fences. If output capacity is "
-        "tight, finish fewer COMPLETE blocks rather than starting a block you "
-        "cannot finish."
-    )
-
-    user = (
-        f"PRODUCT OBJECTIVE:\n{str(objective)[:MAX_BULK_OBJECTIVE_CHARS]}\n\n"
-        f"ARCHITECTURE:\n{str(architecture or '')[:2500]}\n\n"
-        "FILES FOR THIS BATCH:\n"
-        f"{file_contract[:4000]}\n"
-    )
-
-    if dependency_context:
-        user += (
-            "\nDIRECT DEPENDENCY EXCERPTS:\n"
-            + dependency_context
-        )
-
-    response = _invoke_llm_with_timeout(
-        worker,
-        [
-            SystemMessage(content=system),
-            HumanMessage(content=user),
-        ],
-        operation_label="Bounded project file batch",
-    )
-
-    return _parse_complete_file_blocks(
-        _artifact_response_text(response)
-    )
-
-
-def _make_project_batch_generator(
-    provider,
-    model,
-):
-    """Create a generic bounded bulk generator.
-
-    The parent Deep Agent performs ONE small tool call. Python then:
-      1. asks a focused worker for a compact path/purpose plan,
-      2. generates small groups of files per model call,
-      3. writes each complete file immediately,
-      4. returns only a compact summary to the parent.
-
-    No custom generation-state file is used; the real filesystem is the
-    continuation source of truth.
-    """
-
-    configured_provider = str(
-        os.getenv("QE_ARTIFACT_PROVIDER", "")
-        or provider
-        or ""
-    ).strip()
-
-    configured_model = str(
-        os.getenv("QE_ARTIFACT_MODEL", "")
-        or model
-        or ""
-    ).strip()
-
-    def generate_project_batch(
-        project_root,
-        objective,
-        preserve_existing=True,
-        max_files=30,
-        batch_size=DEFAULT_BULK_BATCH_SIZE,
-    ):
-        project_root, blocked = _guard_project_path(
-            project_root,
-            "generate_project_batch",
-        )
-
-        if blocked:
-            return blocked
-
-        _print_tool(
-            "generate_project_batch",
-            project_root,
-        )
-
-        objective_text = str(
-            objective
-            or ""
-        ).strip()[:MAX_BULK_OBJECTIVE_CHARS]
-
-        if not objective_text:
-            return {
-                "success": False,
-                "error": "Project generation objective is empty.",
-                "project_root": project_root,
-            }
-
-        max_files = max(
-            1,
-            min(
-                int(max_files or 30),
-                MAX_BULK_FILES,
-            ),
-        )
-
-        batch_size = max(
-            1,
-            min(
-                int(batch_size or DEFAULT_BULK_BATCH_SIZE),
-                MAX_BULK_BATCH_SIZE,
-            ),
-        )
-
-        root_result = execute_tool(
-            "create_directory",
-            {"path": project_root},
-        )
-
-        if _result_is_missing_file(root_result):
-            return {
-                "success": False,
-                "error": "Could not create/access project root.",
-                "project_root": project_root,
-                "root_result": root_result,
-            }
-
-        tree_result = execute_tool(
-            "repository_tree",
-            {
-                "path": project_root,
-                "max_depth": 5,
-            },
-        )
-
-        tree = ""
-        if isinstance(tree_result, dict):
-            tree = str(
-                tree_result.get("tree", "")
-                or ""
-            )[:MAX_BULK_TREE_CHARS]
-
-        worker = get_llm(
-            provider=configured_provider,
-            model=configured_model,
-        )
-
-        try:
-            plan = _plan_project_files(
-                worker=worker,
-                project_root=project_root,
-                objective=objective_text,
-                tree=tree,
-                preserve_existing=bool(preserve_existing),
-                max_files=max_files,
-            )
-        except Exception as error:
-            return {
-                "success": False,
-                "project_root": project_root,
-                "error": str(error),
-                "error_kind": _provider_error_kind(error),
-                "stage": "planning",
-                "artifact_provider": configured_provider,
-                "artifact_model": configured_model,
-                "retry_recommended": False,
-            }
-
-        planned = list(plan.get("files", []) or [])
-        pending = []
-        preserved = []
-
-        for entry in planned:
-            full_path = _join_project_root(
-                project_root,
-                entry["path"],
-            )
-
-            if (
-                preserve_existing
-                and _workspace_file_exists(full_path)
-            ):
-                preserved.append(entry["path"])
-                continue
-
-            pending.append(entry)
-
-        written = []
-        failed = []
-        provider_error = None
-
-        # Generate only small groups. Complete files are persisted before the
-        # next provider call, so an interruption never loses prior work.
-        for index in range(
-            0,
-            len(pending),
-            batch_size,
-        ):
-            entries = pending[
-                index:index + batch_size
-            ]
-
-            try:
-                generated = _generate_project_batch_call(
-                    worker=worker,
-                    project_root=project_root,
-                    objective=objective_text,
-                    architecture=plan.get("architecture", ""),
-                    entries=entries,
-                )
-            except Exception as error:
-                provider_error = {
-                    "error": str(error),
-                    "error_kind": _provider_error_kind(error),
-                    "stage": "generation",
-                }
-                break
-
-            returned_by_path = {
-                item["path"].lower(): item
-                for item in generated
-            }
-
-            for entry in entries:
-                relative = entry["path"]
-                item = returned_by_path.get(
-                    relative.lower()
-                )
-
-                if item is None:
-                    failed.append(
-                        {
-                            "path": relative,
-                            "error": (
-                                "The batch worker did not return a complete "
-                                "file block; likely output truncation."
-                            ),
-                        }
-                    )
-                    continue
-
-                content = str(
-                    item.get("content", "")
-                    or ""
-                )
-
-                if not content.strip():
-                    failed.append(
-                        {
-                            "path": relative,
-                            "error": "Generated file content was empty.",
-                        }
-                    )
-                    continue
-
-                if len(content) > MAX_ARTIFACT_OUTPUT_CHARS:
-                    failed.append(
-                        {
-                            "path": relative,
-                            "error": (
-                                "Generated file exceeded the configured "
-                                "maximum artifact size."
-                            ),
-                        }
-                    )
-                    continue
-
-                write_result = _write_generated_file(
-                    project_root=project_root,
-                    relative_path=relative,
-                    content=content,
-                    overwrite=True,
-                )
-
-                if (
-                    isinstance(write_result, dict)
-                    and write_result.get("success") is False
-                ):
-                    failed.append(
-                        {
-                            "path": relative,
-                            "error": str(
-                                write_result.get(
-                                    "error",
-                                    "write failed",
-                                )
-                            ),
-                        }
-                    )
-                else:
-                    written.append(relative)
-
-        remaining_paths = {
-            entry["path"]
-            for entry in pending
-        } - set(written)
-
-        for item in failed:
-            remaining_paths.add(
-                item.get("path", "")
-            )
-
-        remaining_paths.discard("")
-
-        success = (
-            provider_error is None
-            and not remaining_paths
-        )
-
-        completion_status = (
-            "complete"
-            if success
-            else ("blocked" if provider_error is not None else "partial")
-        )
-
-        return {
-            "success": success,
-            "completion_status": completion_status,
-            "completion_evidence": {
-                "planned_count": len(planned),
-                "preserved_count": len(preserved),
-                "written_count": len(written),
-                "remaining_count": len(remaining_paths),
-                "provider_blocked": provider_error is not None,
-            },
-            "project_root": project_root,
-            "architecture": str(
-                plan.get("architecture", "")
-                or ""
-            )[:1200],
-            "planned_files": len(planned),
-            "preserved_existing": preserved,
-            "written_files": written,
-            "remaining_files": sorted(remaining_paths),
-            "failed_files": failed[:10],
-            "provider_error": provider_error,
-            "artifact_provider": configured_provider,
-            "artifact_model": configured_model,
-            "continuation": (
-                "Real filesystem is authoritative. On a later run, call this "
-                "tool again with preserve_existing=true to skip completed files."
-                if not success
-                else "Project generation batch completed."
-            ),
-            "post_generation_guidance": (
-                "Generation evidence is complete. Do not reread every generated "
-                "file. Inspect the tree at most once if needed, run one relevant "
-                "finite validator, and read only files implicated by validation."
-                if success
-                else "Preserve existing files and continue only the remaining work."
-            ),
-        }
-
-    return generate_project_batch
 
 
 # =========================================================
@@ -2750,16 +3629,63 @@ def native_run_command(
     to resume_generic_agent().
     """
 
-    original_command = str(
-        command
-        or ""
-    ).strip()
+    original_command = _normalize_windows_validation_command(
+        str(
+            command
+            or ""
+        ).strip()
+    )
+
+    requested_timeout = max(
+        1,
+        min(
+            300,
+            int(timeout or 60),
+        ),
+    )
+
+    effective_timeout = (
+        max(
+            requested_timeout,
+            TEST_EXECUTION_TIMEOUT_SECONDS,
+        )
+        if _looks_like_test_execution(
+            original_command
+        )
+        else requested_timeout
+    )
 
     if not original_command:
         return {
             "success": False,
             "error": "Command is empty.",
         }
+
+    if _looks_like_test_execution(original_command):
+        failed_prerequisite = _failed_static_prerequisite(
+            cwd
+        )
+
+        # A fail-fast cmd chain containing both typecheck/build and tests is
+        # allowed because ``&&`` itself enforces the prerequisite.
+        contains_static_gate = any(
+            token in original_command.lower()
+            for token in ("typecheck", "tsc ", " build")
+        ) and "&&" in original_command
+
+        if failed_prerequisite and not contains_static_gate:
+            return {
+                "success": False,
+                "prerequisite_failed": True,
+                "command": original_command,
+                "cwd": str(cwd or "").strip(),
+                "error": (
+                    "Test execution is blocked because static/build validation "
+                    "failed after the latest workspace mutation. Repair that "
+                    "failure and rerun the prerequisite before tests."
+                ),
+                "failed_prerequisite": failed_prerequisite,
+            }
 
     cached = _cached_validator_success(original_command, cwd)
     if cached is not None:
@@ -2788,6 +3714,20 @@ def native_run_command(
             "error": (
                 "Terminal-based file creation/modification is blocked. "
                 "Use write_file, write_file_chunk, or replace_in_file."
+            ),
+            "command": original_command,
+        }
+
+    if _terminal_looks_like_archive_creation(
+        original_command
+    ):
+        return {
+            "success": False,
+            "artifact_policy_blocked": True,
+            "error": (
+                "Archive/ZIP creation through terminal commands is blocked. "
+                "Downloadable project artifacts are created only by the "
+                "runtime packager after final validation is green."
             ),
             "command": original_command,
         }
@@ -2833,6 +3773,14 @@ def native_run_command(
     if environment_block:
         return environment_block
 
+    diagnostic_block = _consume_local_diagnostic_budget(
+        original_command,
+        effective_cwd,
+    )
+
+    if diagnostic_block:
+        return diagnostic_block
+
     executed_command = original_command
 
     if (
@@ -2858,7 +3806,7 @@ def native_run_command(
         "run_command",
         {
             "command": executed_command,
-            "timeout": timeout,
+            "timeout": effective_timeout,
             "cwd": effective_cwd,
             "approved": False,
         },
@@ -2885,7 +3833,7 @@ def native_run_command(
             "command": executed_command,
             "original_command": original_command,
             "cwd": effective_cwd,
-            "timeout": timeout,
+            "timeout": effective_timeout,
         }
     )
 
@@ -2924,18 +3872,21 @@ def native_run_command(
         }
 
     # Future UI path: if the UI only returns approval=True, execute exactly
-    # once here through the same Python terminal policy.
-    return _bound_command_result(
+    # once here through the same Python terminal policy and record validation
+    # evidence just like the current UI-supplied-result path.
+    executed_result = _bound_command_result(
         execute_tool(
             "run_command",
             {
                 "command": executed_command,
-                "timeout": timeout,
+                "timeout": effective_timeout,
                 "cwd": effective_cwd,
                 "approved": True,
             },
         )
     )
+    _record_validator(original_command, effective_cwd, executed_result)
+    return executed_result
 
 
 # =========================================================
@@ -2989,14 +3940,423 @@ def native_mcp_call_tool(
     )
 
 
+
+
+def _project_current_validation_status(
+    project_root,
+):
+    """Return deterministic validation state after the latest mutation.
+
+    A project is artifact-ready only when:
+      - at least one validation command passed at the current mutation generation,
+      - no validation command failed at that same generation.
+
+    Any later filesystem mutation increments mutation_generation, making prior
+    validation stale automatically.
+    """
+
+    root = str(
+        project_root
+        or ""
+    ).strip()
+
+    if not root:
+        return {
+            "green": False,
+            "reason": "project_root_missing",
+            "successful_commands": [],
+            "failed_commands": [],
+            "mutation_generation": _VALIDATION_STATE["mutation_generation"],
+        }
+
+    cwd_key = str(root).replace(
+        "/",
+        "\\",
+    ).lower().strip()
+
+    generation = _VALIDATION_STATE[
+        "mutation_generation"
+    ]
+
+    successful_commands = []
+    failed_commands = []
+
+    for key, record in dict(
+        _VALIDATION_STATE.get(
+            "successful",
+            {},
+        )
+        or {}
+    ).items():
+        if (
+            record.get("generation")
+            != generation
+        ):
+            continue
+
+        if not key.startswith(
+            cwd_key + "::"
+        ):
+            continue
+
+        command = key.split(
+            "::",
+            1,
+        )[1]
+
+        if _looks_like_validation_command(
+            command
+        ):
+            successful_commands.append(
+                command
+            )
+
+    for key, record in dict(
+        _VALIDATION_STATE.get(
+            "failures",
+            {},
+        )
+        or {}
+    ).items():
+        if (
+            record.get("generation")
+            != generation
+        ):
+            continue
+
+        if not key.startswith(
+            cwd_key + "::"
+        ):
+            continue
+
+        command = key.split(
+            "::",
+            1,
+        )[1]
+
+        if _looks_like_validation_command(
+            command
+        ):
+            failed_commands.append(
+                command
+            )
+
+    successful_commands = list(
+        dict.fromkeys(
+            successful_commands
+        )
+    )
+    failed_commands = list(
+        dict.fromkeys(
+            failed_commands
+        )
+    )
+
+    # The latest validator outcome after the latest mutation is authoritative.
+    # Earlier failed diagnostics must not permanently poison artifact readiness
+    # when a later full validation command succeeds.
+    latest_success_sequence = max(
+        [
+            int(record.get("sequence", 0))
+            for key, record in dict(
+                _VALIDATION_STATE.get("successful", {}) or {}
+            ).items()
+            if (
+                record.get("generation") == generation
+                and key.startswith(cwd_key + "::")
+                and _looks_like_validation_command(key.split("::", 1)[1])
+            )
+        ],
+        default=0,
+    )
+
+    latest_failure_sequence = max(
+        [
+            int(record.get("sequence", 0))
+            for key, record in dict(
+                _VALIDATION_STATE.get("failures", {}) or {}
+            ).items()
+            if (
+                record.get("generation") == generation
+                and key.startswith(cwd_key + "::")
+                and _looks_like_validation_command(key.split("::", 1)[1])
+            )
+        ],
+        default=0,
+    )
+
+    green = bool(
+        latest_success_sequence > 0
+        and latest_success_sequence > latest_failure_sequence
+    )
+
+    if green:
+        reason = "green"
+    elif latest_failure_sequence > latest_success_sequence:
+        reason = "validation_failed"
+    else:
+        reason = "no_current_validation_pass"
+
+    return {
+        "green": green,
+        "reason": reason,
+        "successful_commands": successful_commands,
+        "failed_commands": failed_commands,
+        "mutation_generation": generation,
+        "latest_success_sequence": latest_success_sequence,
+        "latest_failure_sequence": latest_failure_sequence,
+    }
+
+
+def _artifact_validation_failure_message(
+    validation_status,
+):
+    status = dict(
+        validation_status
+        or {}
+    )
+
+    reason = str(
+        status.get(
+            "reason",
+            "",
+        )
+        or ""
+    )
+
+    if reason == "validation_failed":
+        return (
+            "ZIP was not created because final project validation is not green. "
+            "The project remains on disk so it can be repaired and validated "
+            "in a later task."
+        )
+
+    return (
+        "ZIP was not created because there is no successful current validation "
+        "after the latest project mutation."
+    )
+
+
+# =========================================================
+# DOWNLOADABLE PROJECT ARTIFACTS
+# =========================================================
+
+_ARTIFACT_REQUEST_RE = re.compile(
+    r"(?i)\b("
+    r"zip|zipped|archive|package(?:d|ing)?|download(?:able)?"
+    r")\b"
+)
+
+_ARTIFACT_EXCLUDED_DIR_NAMES = {
+    ".git",
+    ".hg",
+    ".svn",
+    ".idea",
+    ".vscode",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "node_modules",
+    "dist",
+    "build",
+    "coverage",
+    "playwright-report",
+    "test-results",
+    "blob-report",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+}
+
+_ARTIFACT_EXCLUDED_FILE_NAMES = {
+    ".env",
+    ".env.local",
+    ".env.development",
+    ".env.production",
+    ".env.test",
+    "auth-state.json",
+    "storage-state.json",
+    "storageState.json",
+}
+
+_ARTIFACT_EXCLUDED_SUFFIXES = {
+    ".log",
+    ".pyc",
+    ".pyo",
+    ".tmp",
+    ".bak",
+    ".swp",
+}
+
+MAX_ARTIFACT_FILE_BYTES = max(
+    1_000_000,
+    min(
+        100_000_000,
+        int(os.getenv("QE_AGENT_MAX_ARTIFACT_FILE_BYTES", "25000000")),
+    ),
+)
+
+
+def _artifact_requested(prompt):
+    """Return True only when the user explicitly asks for a downloadable package."""
+    return bool(
+        _ARTIFACT_REQUEST_RE.search(
+            str(prompt or "")
+        )
+    )
+
+
+def _artifact_skip_relative_path(relative_path):
+    """Filter generated artifacts, secrets, caches, and bulky runtime output."""
+    rel = Path(relative_path)
+    parts = rel.parts
+
+    if any(part in _ARTIFACT_EXCLUDED_DIR_NAMES for part in parts[:-1]):
+        return True
+
+    name = rel.name
+
+    if name in _ARTIFACT_EXCLUDED_FILE_NAMES:
+        return True
+
+    if name.startswith(".env.") and name != ".env.example":
+        return True
+
+    if rel.suffix.lower() in _ARTIFACT_EXCLUDED_SUFFIXES:
+        return True
+
+    return False
+
+
+def _safe_artifact_name(project_root):
+    root = Path(str(project_root or "").strip())
+    name = re.sub(
+        r"[^A-Za-z0-9._-]+",
+        "-",
+        root.name or "project",
+    ).strip("-_.") or "project"
+    return name
+
+
+def _package_project_artifact(project_root):
+    """Create a deterministic safe ZIP of a completed real project.
+
+    Packaging is deliberately runtime-owned rather than model-owned:
+    the LLM does not choose arbitrary archive paths or archive secrets.
+    """
+    root = Path(str(project_root or "").strip())
+
+    if not root.exists() or not root.is_dir():
+        return {
+            "success": False,
+            "error": f"Project directory does not exist: {root}",
+        }
+
+    artifact_dir = root.parent / ".qe_agent_artifacts"
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+
+    project_name = _safe_artifact_name(root)
+    timestamp = time.strftime("%Y%m%d-%H%M%S")
+    zip_path = artifact_dir / f"{project_name}-{timestamp}.zip"
+
+    written_files = 0
+    skipped_files = 0
+    skipped_reasons = []
+
+    try:
+        with zipfile.ZipFile(
+            zip_path,
+            mode="w",
+            compression=zipfile.ZIP_DEFLATED,
+            compresslevel=6,
+        ) as archive:
+            for path in sorted(root.rglob("*")):
+                if not path.is_file():
+                    continue
+
+                try:
+                    relative = path.relative_to(root)
+                except ValueError:
+                    skipped_files += 1
+                    continue
+
+                if _artifact_skip_relative_path(relative):
+                    skipped_files += 1
+                    continue
+
+                try:
+                    size = path.stat().st_size
+                except OSError:
+                    skipped_files += 1
+                    continue
+
+                if size > MAX_ARTIFACT_FILE_BYTES:
+                    skipped_files += 1
+                    skipped_reasons.append(
+                        f"{relative} (> {MAX_ARTIFACT_FILE_BYTES} bytes)"
+                    )
+                    continue
+
+                archive.write(
+                    path,
+                    arcname=str(
+                        Path(project_name) / relative
+                    ).replace("\\", "/"),
+                )
+                written_files += 1
+
+        if written_files == 0:
+            try:
+                zip_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+            return {
+                "success": False,
+                "error": (
+                    "No packageable project files remained after safety filtering."
+                ),
+            }
+
+        return {
+            "success": True,
+            "path": str(zip_path),
+            "name": zip_path.name,
+            "project_root": str(root),
+            "file_count": written_files,
+            "skipped_file_count": skipped_files,
+            "size_bytes": zip_path.stat().st_size,
+            "created_at": time.time(),
+            "excluded": [
+                "node_modules",
+                ".git",
+                ".env* (except .env.example)",
+                "test-results",
+                "playwright-report",
+                "coverage",
+                "build/dist",
+                "logs/caches",
+            ],
+            "skipped_large_files": skipped_reasons[:20],
+        }
+
+    except Exception as error:
+        try:
+            zip_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+        return {
+            "success": False,
+            "error": f"Could not package project: {error}",
+        }
+
+
 # =========================================================
 # LANGCHAIN TOOL LIST
 # =========================================================
 
 def build_native_tools(
     enable_mcp=True,
-    artifact_provider=None,
-    artifact_model=None,
 ):
     """Return the controlled QE capability surface for Deep Agents."""
 
@@ -3030,41 +4390,17 @@ def build_native_tools(
             func=native_read_file,
             name="workspace_read_file",
             description=(
-                "Read a bounded excerpt of a real project file. Use offset_chars to continue; do not pull an entire large file into model context."
+                "Read a bounded excerpt of a real project file. The result "
+                "includes the full physical file sha256; pass that value as "
+                "expected_sha256 when modifying an existing file. Use "
+                "offset_chars to continue; do not pull an entire large file "
+                "into model context."
             ),
             args_schema=ReadFileArgs,
         ),
-        StructuredTool.from_function(
-            func=native_write_file,
-            name="workspace_write_file",
-            description=(
-                f"Create/replace a SMALL text file up to {MAX_WRITE_CHARS} "
-                "characters. PATH MUST be one normal absolute filesystem path "
-                "when working outside the repository, e.g. "
-                r"D:\QE Accelerator\project\app.py. Never use visual "
-                "separators such as '::' between path components. Use "
-                "write_file_chunk for larger files."
-            ),
-            args_schema=WriteFileArgs,
-        ),
-        StructuredTool.from_function(
-            func=native_write_file_chunk,
-            name="workspace_write_file_chunk",
-            description=(
-                f"Manual fallback only: write a large source file in chunks of at most "
-                f"{MAX_WRITE_CHARS} characters. Start with append=false, then "
-                "continue the same path with append=true."
-            ),
-            args_schema=WriteFileChunkArgs,
-        ),
-        StructuredTool.from_function(
-            func=native_replace_in_file,
-            name="workspace_replace_in_file",
-            description=(
-                "Make a small exact replacement in an existing text/source file."
-            ),
-            args_schema=ReplaceInFileArgs,
-        ),
+
+
+
         StructuredTool.from_function(
             func=native_search_files,
             name="workspace_search_files",
@@ -3073,39 +4409,18 @@ def build_native_tools(
             ),
             args_schema=SearchFilesArgs,
         ),
+
         StructuredTool.from_function(
-            func=_make_artifact_generator(
-                provider=artifact_provider,
-                model=artifact_model,
-            ),
-            name="generate_project_file",
+            func=native_register_subagent_write_scope,
+            name="register_subagent_write_scope",
             description=(
-                "Generate ONE substantial real project file using a separate "
-                "focused LLM call, then persist it through the protected "
-                "filesystem layer. Prefer this for large HTML/CSS/JS/source "
-                "files that would otherwise require a huge native tool-call "
-                "argument. Keep instruction concise and specific. Supply up to "
-                "6 related real project files in context_paths when consistency "
-                "with existing code/styles is useful."
+                "PARENT ONLY. Register the minimum exact owned_files and/or "
+                "owned_directories for one delegated writable subagent. Returns "
+                "a short-lived ownership_token that must be included in that "
+                "worker's task description. No subagent may call this tool or "
+                "mint/widen its own ownership."
             ),
-            args_schema=GenerateProjectFileArgs,
-        ),
-        StructuredTool.from_function(
-            func=_make_project_batch_generator(
-                provider=artifact_provider,
-                model=artifact_model,
-            ),
-            name="generate_project_batch",
-            description=(
-                "Generate or resume a substantial MULTI-FILE real project with "
-                "one small parent-agent tool call. Internally performs one "
-                "compact architecture plan, bounded multi-file generation "
-                "batches, immediate safe writes, and filesystem-based resume. "
-                "Prefer this over repeated generate_project_file calls when the "
-                "user asks for a complete app/site/framework or several related "
-                "files. Use preserve_existing=true on continuation."
-            ),
-            args_schema=GenerateProjectBatchArgs,
+            args_schema=RegisterWriteScopeArgs,
         ),
         StructuredTool.from_function(
             func=native_run_command,
@@ -3115,8 +4430,10 @@ def build_native_tools(
                 "for the project directory instead of cd. This is Windows "
                 "PowerShell: do not use Linux inspection commands such as ls "
                 "or pwd. Never create/edit files through the terminal; use the "
-                "filesystem tools. Python policy decides whether human approval "
-                "is required."
+                "filesystem tools. For chained Windows npm validators, use "
+                "cmd /c \"cmd1 && cmd2\" so later stages are fail-fast. Test "
+                "execution automatically receives an extended bounded timeout. "
+                "Python policy decides whether human approval is required."
             ),
             args_schema=RunCommandArgs,
         ),
@@ -3576,9 +4893,19 @@ def _build_native_skill_files(
 def _skills_used_from_tool_records(
     tools_used,
 ):
-    """Infer actual skill use from native progressive-disclosure read_file calls."""
+    """Infer actual skill use from native reads and delegated worker evidence.
+
+    Native subagent scratch-tool calls are context-isolated and may not appear
+    as parent checkpoint ToolMessages. Workers therefore also return an explicit
+    ``SKILLS_USED: ...`` evidence line after actually reading matched SKILL.md.
+    """
 
     used = []
+
+    def add(name):
+        normalized = _slugify_skill_name(name)
+        if normalized and normalized != "none" and normalized not in used:
+            used.append(normalized)
 
     for record in list(tools_used or []):
         if not isinstance(record, dict):
@@ -3589,45 +4916,165 @@ def _skills_used_from_tool_records(
             or ""
         ).strip()
 
-        if tool_name not in {
-            "read_file",
-            "ls",
-            "glob",
-            "grep",
-        }:
-            continue
-
         arguments = record.get(
             "arguments",
             {},
         ) or {}
 
-        if not isinstance(arguments, dict):
-            continue
+        if isinstance(arguments, dict):
+            path = str(
+                arguments.get("path", "")
+                or arguments.get("file_path", "")
+                or ""
+            ).replace("\\", "/")
 
-        path = str(
-            arguments.get("path", "")
-            or arguments.get("file_path", "")
-            or ""
-        ).replace("\\", "/")
+            if tool_name in {"read_file", "ls", "glob", "grep"}:
+                match = re.search(
+                    r"(?:^|/)(?:skills)/([^/]+)/SKILL\.md$",
+                    path,
+                    flags=re.I,
+                )
+                if match:
+                    add(match.group(1))
 
-        match = re.search(
-            r"(?:^|/)(?:skills)/([^/]+)/SKILL\.md$",
-            path,
-            flags=re.I,
-        )
+        result = record.get("result")
 
-        if not match:
-            continue
+        if isinstance(result, (dict, list)):
+            try:
+                rendered_result = json.dumps(
+                    result,
+                    ensure_ascii=False,
+                )
+            except Exception:
+                rendered_result = str(result)
+        else:
+            rendered_result = str(result or "")
 
-        name = _slugify_skill_name(
-            match.group(1)
-        )
+        for match in re.finditer(
+            r"(?im)^\s*SKILLS_USED\s*:\s*([^\r\n]+)",
+            rendered_result,
+        ):
+            value = str(match.group(1) or "").strip()
 
-        if name not in used:
-            used.append(name)
+            if not value or value.lower() == "none":
+                continue
+
+            for item in re.split(r"\s*,\s*", value):
+                if item.strip():
+                    add(item.strip())
 
     return used
+
+def _recommended_native_skill_names(
+    user_prompt,
+    available_skills,
+):
+    """Deterministic skill hints without an extra routing/classification LLM."""
+
+    value = str(user_prompt or "").lower()
+    available = {
+        str(item).strip().lower()
+        for item in list(available_skills or [])
+        if str(item).strip()
+    }
+
+    recommended = []
+
+    def add(name):
+        if name in available and name not in recommended:
+            recommended.append(name)
+
+    # Generic software/frontend skills are optional and only activated when they
+    # actually exist in the local skills library.
+    if any(
+        token in value
+        for token in (
+            "react",
+            "vite",
+            "typescript",
+            "tailwind",
+            "frontend",
+            "web application",
+            "website",
+            "saas",
+            "dashboard",
+        )
+    ):
+        for candidate in (
+            "software-engineering",
+            "frontend-engineering",
+            "react",
+            "react-typescript",
+            "typescript",
+            "vite",
+        ):
+            add(candidate)
+
+    if "playwright" in value:
+        add("playwright-core")
+        if any(token in value for token in ("page object", "pom", "framework", "automation project", "test project")):
+            add("playwright-pom")
+        if any(token in value for token in ("execute", "run", "cli", "test")):
+            add("playwright-cli")
+        if any(token in value for token in ("ci", "pipeline", "github actions", "azure devops")):
+            add("playwright-ci")
+
+    if any(token in value for token in ("selenium to playwright", "migrate selenium", "selenium migration")):
+        add("playwright-migration")
+
+    if "requirement" in value:
+        if any(
+            token in value
+            for token in (
+                "validate requirement",
+                "requirements validation",
+                "requirement quality",
+                "ambiguity",
+                "ambiguous requirement",
+            )
+        ):
+            add("requirements-validation")
+        if any(
+            token in value
+            for token in (
+                "interpret requirement",
+                "requirements interpretation",
+                "derive scenarios",
+                "requirement flow",
+            )
+        ):
+            add("requirements-interpretation")
+
+    return recommended
+
+
+def _append_runtime_skill_hints(
+    user_prompt,
+    recommended_skills,
+):
+    recommended = [
+        str(item).strip()
+        for item in list(recommended_skills or [])
+        if str(item).strip()
+    ]
+
+    if not recommended:
+        return user_prompt
+
+    skill_lines = "\n".join(
+        f"- /skills/{name}/SKILL.md"
+        for name in recommended
+    )
+
+    return (
+        str(user_prompt or "")
+        + "\n\nRUNTIME NATIVE SKILL HINTS:\n"
+        + skill_lines
+        + "\nThese skills directly match the current substantial task. "
+          "Before the corresponding implementation/review phase, read the "
+          "listed SKILL.md files through Deep Agents native skill disclosure. "
+          "Do not read unrelated skills."
+    )
 
 
 def _build_document_context(
@@ -3717,12 +5164,14 @@ def _build_document_context(
 def _build_system_prompt(
     document_context="",
     approved_workspaces=None,
+    enable_mcp_tools=False,
 ):
     enabled_mcp = []
-    try:
-        enabled_mcp = list(get_enabled_mcp_aliases() or [])
-    except Exception:
-        enabled_mcp = []
+    if enable_mcp_tools:
+        try:
+            enabled_mcp = list(get_enabled_mcp_aliases() or [])
+        except Exception:
+            enabled_mcp = []
 
     workspace_lines = [
         str(item).strip()
@@ -3742,6 +5191,10 @@ DEEP AGENTS HARNESS
 - Native skills use progressive disclosure: first inspect the compact skill
   metadata supplied by Deep Agents; read a skill's /skills/<name>/SKILL.md only
   when its description directly matches the current task.
+- When runtime skill hints are attached to a substantial task, treat those paths
+  as matched skills: the worker responsible for that phase must read the relevant
+  hinted SKILL.md before implementation/review/execution, unless the skill is
+  genuinely unrelated to its delegated phase.
 - Do not read unrelated skills merely to see what they contain.
 - Break large objectives into incremental, verifiable pieces instead of trying
   to generate an entire application in one model/tool call.
@@ -3760,65 +5213,212 @@ REAL PROJECT TOOLS
 - workspace_list_directory: list a real project directory.
 - workspace_create_directory: create a real project directory.
 - workspace_read_file: read a real project file.
-- workspace_write_file: create/replace a small real project file.
-- workspace_write_file_chunk: create a large real project file incrementally.
-- workspace_replace_in_file: make a targeted real project edit.
 - workspace_search_files: search real project contents.
-- generate_project_file: generate ONE substantial real project file through a
-  separate focused LLM call and persist it safely.
-- generate_project_batch: preferred for a substantial MULTI-FILE project. One
-  small parent tool call performs a compact plan, bounded grouped generation,
-  immediate persistence, and filesystem-based continuation.
+- register_subagent_write_scope: grant bounded mutation authority to a worker.
 - run_command: execute controlled finite tests/builds/programs on the host.
+- The parent intentionally exposes NO project file mutation tools. All real
+  project creation/editing/generation must occur inside an ownership-scoped
+  write/full subagent. This is a hard capability boundary, not only a prompt.
 
 Never claim that a file exists in the real project merely because it exists in
 Deep Agents scratch StateBackend. The REAL filesystem is authoritative.
 
 VALIDATION / COMPLETION DISCIPLINE
 - Every successful real-workspace mutation makes earlier validation stale.
+- LOCAL VALIDATION DIAGNOSTICS are intentionally stricter than external-target
+  investigation. When a local validator fails, inspect the directly implicated
+  config/source files first. If those files already reveal a deterministic root
+  cause (for example a port/URL/script/version mismatch), do ZERO extra server
+  starts or HTTP/TCP probes: return the repair evidence immediately.
+- If local runtime evidence is genuinely ambiguous after file inspection, use
+  at most ONE additional finite diagnostic command before returning findings to
+  the parent. Do not repeatedly start/stop dev servers or probe multiple ports
+  merely to reconfirm a mismatch already visible in configuration.
 - After the final mutation, run the smallest relevant validator exactly once.
 - If it passes and no later mutation occurs, FINISH.
 - Never rerun an identical successful validator without an intervening mutation;
   the tool layer returns cached success evidence instead.
-- If validation fails, make a targeted repair and validate once again.
+- If validation fails, the parent must not mutate project files. Register the
+  minimum implicated ownership scope and delegate a targeted write repair, then
+  validate once again.
 - Repair/validation cycles are bounded. If the same validator keeps failing,
   report the blocker instead of looping.
+- The repair cap applies to ONE autonomous task run, not permanently to a
+  project. If a later ordinary user turn explicitly asks to continue/fix the
+  remaining failure, that new task receives a fresh bounded repair budget.
+  Never claim that a previous task's exhausted 2/2 budget permanently blocks a
+  later user-authorized repair turn.
 - Never edit already-correct files merely to continue after a successful final validation.
 - Required completion order: final mutation -> validation -> PASS -> no more mutation -> DONE.
+
+- DOWNLOADABLE ARTIFACT POLICY:
+  - Never delegate ZIP/archive creation to task(), execute workers, or shell commands.
+  - Never use PowerShell Compress-Archive, System.IO.Compression, Python zipfile,
+    tar, 7z, or any other command to create a user-downloadable archive.
+  - Never invent markdown/sandbox download links.
+  - The Python runtime owns ZIP creation and the Streamlit UI owns the download
+    button.
+  - If the final validator is not green after the latest mutation, STOP and
+    report the remaining blocker. The runtime will deliberately NOT create a ZIP.
+  - Only a green final validation can produce a downloadable project artifact.
+
+
+AUTONOMOUS WORK DELEGATION
+Before performing substantial work directly, determine whether the objective
+contains independent or specialized workstreams.
+
+Use native task() subagents when delegation provides meaningful benefit through
+one or more of:
+- context isolation,
+- independent investigation,
+- safe parallel implementation,
+- specialized execution or validation,
+- reduced parent-context growth.
+
+Choose the narrowest sufficient capability:
+- read_only: investigation, analysis, search, review, evidence gathering.
+- write: implementation or repair of specifically owned files/directories.
+- execute: finite tests, builds, browser/CLI validation, diagnostics, commands.
+- full: only when one isolated delegated task genuinely requires both mutation
+  and execution and splitting those concerns would materially reduce
+  effectiveness.
+
+For independent workstreams, prefer concurrent delegation when their resources
+and file ownership do not overlap. For dependent workstreams, use sequential
+delegation when one result is needed by another.
+
+Do not create subagents merely to increase worker count. Trivial work should
+remain in the parent. Substantial multi-file implementation is a writable-worker
+responsibility unless it is genuinely only a localized parent integration fix.
+Likewise, repeated/context-heavy repair and substantial execution/diagnostic
+cycles should be delegated when the corresponding narrow worker can perform
+them safely. Do not keep substantial investigation, implementation, repair, and
+execution entirely in the parent when delegation improves isolation, safety,
+parallelism, or context efficiency.
+
+The parent remains the integration authority. It decides whether delegation is
+worthwhile, chooses capability, registers writable ownership, decides
+parallel/sequential execution, integrates results, resolves conflicts, and
+performs final verification.
+
+EXTERNAL TARGET INVESTIGATION GATE
+When the current objective asks you to build, migrate, or automate against an
+external HTTP(S) application:
+- Never reinterpret the URL as a filesystem path. Python also blocks current
+  target hostnames that are accidentally transformed into Windows-looking paths.
+- Before the first writable delegation, obtain evidence about the live target
+  through ONE execute-capable investigation task or another available
+  browser/HTTP-capable tool.
+- Do not proceed to the first write delegation merely because an investigation
+  task returned prose. Require concrete tool-backed live-target evidence
+  (browser/MCP/HTTP/CLI observations). If the investigator produced no live
+  evidence, retry once with the appropriate available browser/HTTP capability or
+  report the capability blocker instead of generating locators from assumption.
+- Keep investigation bounded: normally use at most 3 finite host commands/tool
+  approvals. Combine related HTTP/source probes into one command when practical.
+  Stop investigating once you have enough evidence for the first implementation.
+- A write-only worker cannot verify a live website. Do not ask it to "inspect"
+  the external application.
+- Pass verified pages/journeys/selectors/credentials/edge-case findings into
+  the write task. Clearly label anything inferred rather than observed.
+- If the user explicitly requires a named MCP/browser mechanism and it is not
+  actually available after tool discovery, return that capability blocker to the
+  parent. Do not silently substitute HTTP/source inspection and then claim the
+  requested investigation occurred.
+- If live investigation is unavailable, say so and do not claim locators or
+  behavior were verified.
+
+PROJECT GENERATION
+- There is NO generate_project_batch tool, compact project planner, focused
+  artifact generator, or nested coding LLM. Do not search for or simulate one.
+- For a substantial software product, establish the framework/toolchain contract
+  BEFORE feature implementation: package manager scripts, framework/runtime
+  packages, compiler/build config, required type packages, test runner config,
+  and styling/build integration must form one mutually compatible baseline.
+- Never use an unbounded "latest" version for tightly coupled build-tool
+  dependencies (for example bundler + plugin families). Choose a coherent,
+  mutually compatible version family instead of deferring compatibility to
+  npm/yarn/pnpm resolution.
+- For TypeScript UI applications, include all required runtime and type
+  declarations up front. Do not wait for the first compiler failure to discover
+  missing framework typings.
+- Decompose large applications into bounded cohesive modules. Do not collapse
+  many routes/features/tables/forms/charts into one giant source file such as a
+  monolithic Pages.tsx/App.tsx. Prefer route/page modules plus reusable
+  feature/components/data/types files with explicit interfaces.
+- Preserve readable source structure. Avoid compressing large JSX/TSX bodies
+  into a handful of physical lines; generated code should remain maintainable
+  and compiler diagnostics should point to meaningful locations.
+- For substantial multi-file implementation, register one coherent ownership
+  scope and delegate ONE write subagent whenever the files are tightly coupled.
+- That same coder context should make project-wide architecture/interface
+  decisions and create files sequentially with workspace_write_file and
+  workspace_write_file_chunk. This keeps imports, types, page-object APIs,
+  fixtures, tests, and configuration mutually consistent.
+- Parallel writable workers are only for genuinely independent, disjoint work.
+  Never split tightly coupled files merely to increase throughput.
+- The parent does not own real project mutation capability.
+- For newly generated Playwright frameworks, do not make three-browser
+  cross-browser execution the default validation burden unless the user
+  explicitly requested cross-browser coverage. A production-ready framework may
+  provide optional cross-browser projects/scripts, but the default local smoke
+  validator should be deterministic and minimal (normally Chromium) unless the
+  requirement says otherwise.
+
+DELEGATED IMPLEMENTATION LIFECYCLE
+For substantial implementation, preserve a strict phase boundary:
+1. Parent investigates/decomposes as needed.
+2. Parent registers the minimum safe writable ownership scope.
+3. ONE task(write) performs the coherent implementation using ordinary
+   ownership-scoped filesystem tools and RETURNS when that mutation phase is
+   complete. Do not spawn nested generation models from tools.
+4. Parent delegates substantial validation/diagnostics to task(execute), or may
+   run one small validator directly. Prefer one finite fail-fast validation
+   chain when practical: dependency/setup -> typecheck/compile/build -> tests.
+   STOP at the first failed prerequisite.
+5. Concrete compiler/test/runtime failure evidence may trigger a targeted
+   task(write) repair using exact implicated files.
+6. At most two repair delegations are allowed for the entire task execution.
+   This is enforced by Python independently of filesystem mutation generations.
+7. Revalidate after each repair. If the second repair does not resolve the
+   blocker, STOP and report evidence instead of creating another repair worker.
 
 CORE BEHAVIOR
 - For normal questions, answer normally without unnecessary tools.
 - For existing projects, inspect the real workspace before editing.
-- For a new substantial multi-file app/site/framework/project, prefer ONE
-  generate_project_batch call instead of alternating model->read->model->write
-  for every file. This is the low-turn/low-context path.
-- For one substantial file, prefer generate_project_file. Your call should
-  contain only the path, concise file-specific instruction, and optional small
-  context_paths. Never place the full file contents in your own tool arguments.
+- Before substantial work, evaluate whether the objective contains
+  independent or specialized workstreams that benefit from isolated
+  investigation, safe parallel implementation, execution, or context reduction.
+- For any real project mutation, including one substantial file or one small
+  repair, register the minimum ownership scope and delegate a write worker.
 - Keep the parent context lean: use bounded workspace_read_file excerpts and
   offsets. Do not read a whole large file unless the user explicitly needs it.
-- Do not repeatedly call tree/list/read after successful generation. Inspect
-  once, repair only evidence-backed gaps, then validate once.
-- Treat completion as an evidence contract: planned/preserved/written/remaining
-  files plus validation evidence determine completion, not model confidence.
-- If a focused provider call times out, preserve disk progress and stop; never
-  automatically issue the same expensive request again.
-- Use workspace_write_file directly for small files and
-  workspace_replace_in_file for targeted repairs.
-- If an earlier run stopped, the real project on disk is authoritative.
-  For multi-file generation continuation, call generate_project_batch with
-  preserve_existing=true so completed files are skipped without replaying the
-  old checkpoint's large tool history.
-- workspace_write_file_chunk remains available as a bounded manual fallback,
-  but prefer generate_project_file for a new substantial file because it keeps
-  large source generation outside the Deep Agent's native tool-call payload.
+- Do not repeatedly call tree/list/read after implementation. Inspect only what
+  is needed for the delegated task, then validate once.
+- Treat completion as an evidence contract: actual files plus validation
+  evidence determine completion, not model confidence.
+- Never mutate project files in the parent. Even a localized repair must go
+  through a scoped write subagent so ownership, context isolation, and the
+  write->execute lifecycle are structurally enforced.
+- For one small validation command, the parent may use run_command directly.
+  For a substantial test/build/debug cycle whose output or diagnosis is likely
+  to be large, prefer an execute subagent so execution evidence stays isolated
+  from the parent context.
+- If an earlier run stopped, the real project on disk is authoritative. For
+  substantial multi-file continuation, delegate one coherent writable subagent,
+  tell it to inspect the existing tree/files first, preserve correct files, and
+  create only missing or evidence-backed changes.
+- workspace_write_file is preferred for ordinary files. For source files larger
+  than one tool payload, use workspace_write_file_chunk sequentially in the SAME
+  coder context; after each committed chunk use the returned sha256 as the next
+  expected_sha256.
 - After coding, run relevant finite tests/build/validation when needed to support
   a completion claim. If validation fails, inspect evidence, repair minimally,
   and validate again.
 - Never invent files, command output, test results, MCP data, or success.
-- If a generation tool returns quota/rate-limit/context/provider failure, do not
-  immediately retry the same expensive operation. Preserve filesystem progress
-  and report the blocker so the user can resume or switch model/provider.
+- If the coding model/provider fails or reaches a context/rate limit, preserve
+  filesystem progress and report the blocker rather than starting a second
+  hidden generation workflow.
 
 SAFETY AND EXECUTION
 - Real filesystem/workspace boundaries are enforced by Python. Do not bypass
@@ -3835,14 +5435,16 @@ SAFETY AND EXECUTION
 - Never inspect or modify .qe_agent as project content.
 - Use MCP only when the request actually requires MCP or a named enabled server.
 
-ARTIFACT GENERATION
-- The focused artifact worker normally uses the same provider/model selected
-  for the parent agent.
-- QE_ARTIFACT_PROVIDER and QE_ARTIFACT_MODEL may override that worker model
-  without changing the parent Deep Agent model.
-
 STATE AND CONTINUATION
-- LangGraph SQLite checkpointing preserves the Deep Agent thread.
+- LangGraph SQLite checkpointing preserves ONE autonomous task run.
+- PROJECT PATH != LANGGRAPH RUN. The real filesystem persists across tasks;
+  ordinary later project requests start fresh run threads so old tool calls,
+  repair cycles, and subagent transactions are never replayed as live context.
+- Only an active HITL approval/resume continues the exact same run thread.
+- Current-turn explicit constraints override conflicting historical/durable
+  execution preferences. In particular, if the CURRENT USER REQUEST says
+  "do not use MCP", "without MCP", or equivalent, MCP must remain disabled even
+  if the original objective previously mentioned MCP.
 - The original user objective is durable task context. On continuation it is
   explicitly re-injected as ORIGINAL TASK / THREAD OBJECTIVE; do not ask the
   user to restate it when that context is present.
@@ -3855,13 +5457,80 @@ STATE AND CONTINUATION
   not reconstruct the objective from stale conversation/tool history.
 - The real filesystem preserves project progress and wins over stale checkpoint
   assumptions.
-- After generate_project_batch returns completion_status=complete, do NOT reread
-  all generated files. Use completion_evidence as generation evidence, inspect
-  the tree at most once if needed, run one relevant finite validator, and read
-  only a file implicated by failed validation or a concrete gap.
+- Fresh project task runs may receive PERSISTENT PROJECT MEMORY: a bounded,
+  semantic summary of prior completed runs for the same project path. Treat it
+  as helpful historical context, not as stronger evidence than the current
+  filesystem. Never replay old tool protocol from it. If project memory conflicts
+  with current files or current validation, the current filesystem/validation wins.
+- When a writable subagent reports its implementation complete, do NOT reread
+  the whole project in the parent. Inspect the tree at most once if needed, run
+  one relevant finite validator, and read only files implicated by failed
+  validation or a concrete gap.
 - No _qe_generation_state.json, custom generation manifest, FILE protocol, bulk
   generation/debug engine, or custom coding state machine is used.
 """.strip()
+
+# QE-specific policy layered over Deep Agents' native task/subagent system.
+    prompt += (
+        "\n\n"
+        + get_subagent_policy_prompt()
+    )
+
+    prompt += """
+
+NATIVE SUBAGENT TYPES
+The task() tool exposes capability-enforced worker types:
+- read_only: repository investigation only.
+- write: read/write project work; owned_files must be explicit.
+- execute: read + controlled finite commands/tests and exposed MCP tools; no project mutation tools.
+- full: combined read/write/execute capability with HARD ownership on all
+  mutations; use only when narrower profiles cannot satisfy the delegated task.
+- general-purpose: compatibility alias for full; it has the same HARD ownership
+  requirement for mutation and cannot mint ownership.
+
+For an investigation/review/search task, choose subagent_type="read_only".
+For a delegated code mutation:
+1. call register_subagent_write_scope first with the exact owned_files and/or
+   intentionally owned_directories,
+2. verify registration returned success=true and a non-empty ownership_token,
+3. only THEN call task() with subagent_type="write",
+4. copy the returned ownership_token into the task description,
+5. tell the worker to pass that exact token to every mutation tool call.
+
+Never call a writable task() first and plan to "provide the token later".
+A writable worker without a valid already-issued token is wasted orchestration
+and must not be launched.
+For delegated test/build/command verification, choose
+subagent_type="execute".
+Use full/general-purpose only when the delegated task genuinely needs combined
+mutation and execution. Before launching either one for writable work, the
+parent must register the minimum ownership scope and include the token.
+
+Parallel writable delegation is permitted only when every writable task has a
+registered ownership scope and those scopes are disjoint. Mint a separate
+ownership_token per worker. If ownership overlaps or is uncertain, run the
+writable tasks sequentially. Never move project mutation back into the parent.
+
+HARD OWNERSHIP ENFORCEMENT
+- No subagent, including full/general-purpose, can mint or widen its own
+  ownership scope.
+- All writable subagent mutation tools require the parent-issued
+  ownership_token.
+- A target outside the registered scope returns ownership_violation=true before
+  any filesystem mutation or SHA-256 commit check.
+- The parent is the integration authority but intentionally has no real project
+  file mutation tools; ownership-scoped workers perform all mutations.
+
+LOW-LEVEL WRITE CONCURRENCY
+- workspace_read_file returns a sha256 version token for the physical file.
+- Any mutation of an existing file through workspace_write_file,
+  workspace_write_file_chunk, or workspace_replace_in_file must pass that
+  latest value as expected_sha256.
+- If the file changed since it was read, the tool returns write_conflict=true
+  and refuses the stale write.
+- Never bypass a write_conflict. Re-read the current file, re-evaluate the
+  intended change, and retry only if the change is still valid.
+""".rstrip()
 
     if workspace_lines:
         prompt += (
@@ -3889,6 +5558,458 @@ STATE AND CONTINUATION
 
 
 # =========================================================
+# CAPABILITY-ENFORCED SUBAGENTS
+# =========================================================
+
+def _tool_name(
+    tool,
+):
+    """Return the LangChain tool name defensively."""
+
+    return str(
+        getattr(
+            tool,
+            "name",
+            "",
+        )
+        or ""
+    ).strip()
+
+
+def _tools_for_subagent_profile(
+    parent_tools,
+    profile_name,
+):
+    """Filter real QE tools to the hard capability surface for one worker.
+
+    This is capability enforcement, not merely prompting. If a tool is not in
+    the returned list, that subagent cannot call it through the native task()
+    worker.
+    """
+
+    allowed = get_allowed_subagent_tools(
+        profile_name
+    )
+
+    return [
+        tool
+        for tool in list(
+            parent_tools
+            or []
+        )
+        if _tool_name(tool) in allowed
+    ]
+
+
+def _build_capability_subagents(
+    parent_tools,
+    enable_native_skills=True,
+):
+    """Build native Deep Agents subagent specs with real tool restrictions.
+
+    Deep Agents' task() selects workers by ``subagent_type``. Therefore each
+    capability profile is exposed as a native worker type.
+
+    ``general-purpose`` is explicitly supplied so Deep Agents does NOT inject
+    its default unrestricted general-purpose worker behind our policy.
+    It remains a compatibility alias for the full profile.
+
+    All writable subagent profiles, including full/general-purpose, receive the
+    same ownership-enforced mutation wrappers. Only the parent receives
+    register_subagent_write_scope.
+    """
+
+    skill_sources = (
+        [NATIVE_SKILLS_VIRTUAL_ROOT]
+        if enable_native_skills
+        else None
+    )
+
+    read_only_tools = _tools_for_subagent_profile(
+        parent_tools,
+        CAPABILITY_READ_ONLY,
+    )
+
+    # The write worker does NOT reuse parent mutation tools. It receives
+    # ownership-enforced wrappers whose schemas require a parent-issued token.
+    read_tools_for_writer = _tools_for_subagent_profile(
+        parent_tools,
+        CAPABILITY_READ_ONLY,
+    )
+
+    write_tools = [
+        *read_tools_for_writer,
+        StructuredTool.from_function(
+            func=owned_create_directory,
+            name="workspace_create_directory",
+            description=(
+                "Create a directory only when it is allowed by the delegated "
+                "ownership_token."
+            ),
+            args_schema=OwnedCreateDirectoryArgs,
+        ),
+        StructuredTool.from_function(
+            func=owned_write_file,
+            name="workspace_write_file",
+            description=(
+                "Create/replace only an owned file. Requires the parent-issued "
+                "ownership_token. Existing files also require expected_sha256."
+            ),
+            args_schema=OwnedWriteFileArgs,
+        ),
+        StructuredTool.from_function(
+            func=owned_write_file_chunk,
+            name="workspace_write_file_chunk",
+            description=(
+                "Chunk-write only an owned file. Requires ownership_token and, "
+                "for an existing file, expected_sha256."
+            ),
+            args_schema=OwnedWriteFileChunkArgs,
+        ),
+        StructuredTool.from_function(
+            func=owned_replace_in_file,
+            name="workspace_replace_in_file",
+            description=(
+                "Replace text only in an owned file. Requires ownership_token "
+                "and expected_sha256."
+            ),
+            args_schema=OwnedReplaceInFileArgs,
+        ),
+    ]
+
+    base_execute_tools = _tools_for_subagent_profile(
+        parent_tools,
+        CAPABILITY_EXECUTE,
+    )
+
+    mcp_tool_names = {
+        "mcp_list_servers",
+        "mcp_list_tools",
+        "mcp_call_tool",
+    }
+
+    mcp_tools = [
+        tool
+        for tool in list(parent_tools or [])
+        if _tool_name(tool) in mcp_tool_names
+    ]
+
+    # Investigation is execution work. When MCP was explicitly exposed for the
+    # current request, the execute worker must be able to discover/call it; the
+    # previous architecture exposed MCP only to full/general-purpose workers,
+    # making the documented execute-investigator flow impossible.
+    execute_tools = []
+    seen_execute_tool_names = set()
+    for tool in [*base_execute_tools, *mcp_tools]:
+        name = _tool_name(tool)
+        if not name or name in seen_execute_tool_names:
+            continue
+        seen_execute_tool_names.add(name)
+        execute_tools.append(tool)
+
+    # Full/general-purpose workers combine ownership-enforced write tools with
+    # execute/MCP capabilities. They never receive parent raw mutation tools or
+    # register_subagent_write_scope.
+    execute_tools_for_full = list(execute_tools)
+
+    full_tools = []
+    seen_full_tool_names = set()
+
+    for tool in [
+        *write_tools,
+        *[
+            tool
+            for tool in execute_tools_for_full
+            if _tool_name(tool) == "run_command"
+        ],
+        *mcp_tools,
+    ]:
+        name = _tool_name(tool)
+
+        if not name or name == "register_subagent_write_scope":
+            continue
+
+        if name in seen_full_tool_names:
+            continue
+
+        seen_full_tool_names.add(name)
+        full_tools.append(tool)
+
+    common_prompt = """
+You are an ephemeral QE Generic Agent subagent running through Deep Agents'
+native task() system.
+
+Operate only inside the delegated objective. You are stateless and see only the
+task description supplied by the parent, so do not assume missing context.
+
+The REAL user/project filesystem must be accessed only through the workspace_*
+tools made available to you. Deep Agents scratch filesystem tools are not the
+real project filesystem.
+
+Before substantial delegated work, use Deep Agents native progressive
+skill disclosure for directly relevant skills. If the task description includes
+RUNTIME NATIVE SKILL HINTS or names a matching skill path, read the relevant
+/skills/<name>/SKILL.md before acting.
+
+When returning to the parent, include one final machine-readable line:
+SKILLS_USED: <comma-separated skill names>
+Use SKILLS_USED: None only when no skill file was actually read in this worker.
+
+Return concise findings/evidence to the parent. Never claim success without
+tool evidence.
+""".strip()
+
+    subagents = [
+        {
+            "name": CAPABILITY_READ_ONLY,
+            "description": (
+                "Read-only repository investigator. Use for codebase analysis, "
+                "search, architecture inspection, review, and evidence gathering. "
+                "Cannot modify the real workspace or run host commands."
+            ),
+            "system_prompt": (
+                common_prompt
+                + """
+
+CAPABILITY: read_only
+
+You may inspect the real workspace, but you may not modify project files,
+generate project artifacts, or execute host commands. If the task requires a
+mutation or command, stop and report that requirement to the parent.
+""".rstrip()
+            ),
+            "tools": read_only_tools,
+        },
+        {
+            "name": CAPABILITY_WRITE,
+            "description": (
+                "Writable coding worker. Use only for an explicitly delegated "
+                "file mutation with declared owned_files. Can inspect and modify "
+                "the real workspace but cannot run host commands."
+            ),
+            "system_prompt": (
+                common_prompt
+                + """
+
+CAPABILITY: write
+
+You may modify the real workspace only through the parent-issued
+ownership_token included in the delegated task.
+
+Every mutation tool call must pass that exact ownership_token. The tool layer
+hard-enforces the registered owned_files/owned_directories scope and returns
+ownership_violation=true for anything outside it.
+
+Do not modify any undeclared file. Do not run host commands. If the token is
+missing/invalid or a required change falls outside the registered scope, stop
+and report that to the parent.
+
+WRITE WORKER COMPLETION DISCIPLINE
+- Your job is coherent implementation or evidence-backed repair, not open-ended
+  review. There is no batch/planner/generator tool and no nested coding model.
+- For a new substantial application, first define a coherent framework/toolchain
+  baseline in the files you own: compatible dependency versions, scripts,
+  compiler/build config, framework type declarations, test config, and styling
+  integration. Do not use "latest" for tightly coupled build dependencies.
+- For large UI/product work, decompose by route/feature/component. Do not place
+  most of the product into one giant Pages.tsx/App.tsx or similarly overloaded
+  file. Keep source files readable and naturally formatted instead of packing
+  large JSX into a few very long lines.
+- Before returning from an initial implementation, do a bounded consistency
+  review of the files YOU JUST CREATED: imports/exports, dependency names,
+  required type packages, route references, shared types, and obvious JSX/TS
+  structural integrity. This is not host validation and must not expand into a
+  repeated whole-project review loop.
+- For a new multi-file implementation, keep tightly coupled files in THIS SAME
+  worker context. Decide shared interfaces once, then create the files
+  sequentially with workspace_write_file/workspace_write_file_chunk.
+- Before writing an existing file, read it and use its latest sha256. For a new
+  file larger than one payload, write the first chunk with append=false and use
+  each returned sha256 for the next append=true chunk.
+- Do not repeatedly tree/search/read the whole project after you have enough
+  context to implement. Finish the owned scope and RETURN a concise list of
+  files created/changed plus any blocker.
+- Do not attempt to validate by inference. You do not own host execution.
+- Repair tasks arrive with concrete compiler/test/runtime evidence. Diagnose the
+  smallest ROOT-CAUSE scope before mutation. The repair target is not always the
+  file that contains the most emitted errors: dependency/type/config failures
+  may require package.json/tsconfig/build config rather than editing every file
+  named by downstream diagnostics. Inspect only implicated files and direct
+  dependencies, make the smallest owned change, and RETURN immediately. Do not
+  broaden a repair into whole-project cleanup.
+- If validation is needed, return to the parent so it can use an execute worker.
+
+The parent is responsible for integration and final validation.
+""".rstrip()
+            ),
+            "tools": write_tools,
+        },
+        {
+            "name": CAPABILITY_EXECUTE,
+            "description": (
+                "Read-and-execute validation worker. Use for finite tests, "
+                "builds, diagnostics, or command-based verification. Cannot "
+                "modify real project files through workspace mutation tools."
+            ),
+            "system_prompt": (
+                common_prompt
+                + """
+
+CAPABILITY: execute
+
+You may inspect the real workspace and run controlled finite host commands.
+When MCP is exposed for the current request, you may also discover and invoke
+MCP tools. Use MCP directly for requested live-browser investigation instead of
+falling back to HTTP/source inspection merely because you are an execute worker.
+You may not modify real project files. Existing Python terminal policy and HITL
+approval remain authoritative; never attempt to bypass them.
+
+EXECUTION GATING
+- LOCAL POST-VALIDATION DIAGNOSTICS:
+  - First inspect the files directly implicated by the failed validator.
+  - If configuration/source evidence deterministically explains the failure,
+    STOP diagnostics immediately and return the exact repair target/evidence.
+    Do not start a server or issue HTTP/TCP probes merely to reconfirm it.
+  - Only if the local failure remains genuinely ambiguous after file inspection
+    may you run ONE additional diagnostic command.
+  - After that one command, return evidence to the parent. Never chain a second
+    local server/probe command. Python also hard-limits these commands.
+- For external-target investigation, normally stop after at most 3 finite host
+  commands/approvals. If the task explicitly requires Playwright MCP, discover
+  the configured MCP servers/tools first and use only the matching Playwright
+  server for that investigation. If Playwright MCP is unavailable, return that
+  blocker instead of pretending a CLI/HTTP fallback satisfied MCP.
+- Prefer normal browser MCP primitives such as navigate, snapshot, role/name
+  inspection, fill, click, and URL/title observation. Do NOT use a tool whose
+  discovered name indicates arbitrary/unsafe browser code execution (for
+  example browser_run_code_unsafe) merely because a snapshot is incomplete.
+  Use such a tool only when the delegated task explicitly requires arbitrary
+  page-side code and no safer discovered MCP primitive can satisfy it; explain
+  that necessity in the returned evidence.
+- Never inspect or act on an unrelated pre-existing browser page. Navigate to
+  the exact delegated target URL first and verify the resulting host matches the
+  requested host before collecting evidence.
+- Prefer one combined probe over many tiny commands and return evidence as soon
+  as implementation can proceed.
+- Validate in dependency order and STOP on the first failure. When setup,
+  typecheck/build, and tests are all known and installation is authorized,
+  prefer ONE fail-fast command chain so HITL needs one approval rather than
+  separate approval/resume cycles.
+- Before choosing a Playwright browser-install command, inspect playwright.config
+  (or equivalent test-runner config). If the default test command includes
+  Chromium, Firefox, and WebKit, install all configured browsers before tests.
+  Never install only Chromium and then run a default test command configured for
+  additional browsers.
+- If install/setup fails, do not continue.
+- If typecheck/compile/build fails, do NOT run tests.
+- Run tests only after prerequisites pass.
+- On Windows, chain npm validators only with fail-fast cmd syntax such as
+  cmd /c "npm run typecheck && npm run test:chromium".
+- Do not use bare PowerShell $LASTEXITCODE syntax unless the command explicitly
+  starts with powershell.
+- Do not rerun an unchanged failing validator; return its evidence so the parent
+  can delegate a repair first.
+- If a command returns timed_out=true or an explicit timeout error, STOP the
+  execute task immediately. Do not start/probe additional servers and do not
+  retry the unchanged command in the same run.
+
+Return command/test evidence to the parent.
+""".rstrip()
+            ),
+            "tools": execute_tools,
+        },
+        {
+            "name": CAPABILITY_FULL,
+            "description": (
+                "Full-capability autonomous worker. Use only when a task genuinely "
+                "requires inspection, project mutation, and command execution in "
+                "one isolated worker. Prefer narrower profiles."
+            ),
+            "system_prompt": (
+                common_prompt
+                + """
+
+CAPABILITY: full
+
+You may inspect the real workspace and execute controlled finite commands.
+
+Any project mutation is subject to the same HARD ownership enforcement used by
+write workers. The parent must issue the ownership_token and scope. You cannot
+register, widen, replace, or self-assign ownership.
+
+Pass the exact parent-issued ownership_token to every real workspace mutation.
+If a required mutation is outside your issued ownership scope, stop and report
+the requirement to the parent.
+
+Never attempt to obtain or mint additional ownership yourself. Existing
+filesystem, terminal, MCP, HITL, SHA-256, and verification policies remain
+authoritative.
+
+Keep tightly coupled implementation in this single worker context and mutate
+only the owned scope with ordinary filesystem tools. When validation is part of
+the delegated full task, validate with the smallest relevant finite command and
+inspect/repair only files implicated by concrete failure evidence.
+""".rstrip()
+            ),
+            "tools": full_tools,
+        },
+        {
+            "name": "general-purpose",
+            "description": (
+                "Compatibility alias for the full-capability worker. Prefer "
+                "read_only, write, or execute whenever one of those narrower "
+                "profiles is sufficient."
+            ),
+            "system_prompt": (
+                common_prompt
+                + """
+
+CAPABILITY: full (general-purpose compatibility alias)
+
+You may inspect the real workspace and execute controlled finite commands.
+
+Any mutation requires an exact parent-issued ownership_token and is hard-limited
+to the registered scope. You cannot register, widen, replace, or self-assign
+ownership. Pass the token to every mutation tool call.
+
+If the delegated work requires a mutation outside your scope, stop and report
+that requirement to the parent. Prefer narrow, evidence-driven actions and obey
+all filesystem, terminal, MCP, HITL, SHA-256, and verification policies.
+
+Keep tightly coupled implementation in this single worker context and use only
+ordinary ownership-scoped filesystem tools. When validation is part of this
+combined task, validate once with the smallest relevant finite command and
+repair only concrete failures.
+""".rstrip()
+            ),
+            "tools": full_tools,
+        },
+    ]
+
+    if skill_sources:
+        for spec in subagents:
+            spec["skills"] = list(
+                skill_sources
+            )
+
+    print(
+        "Subagent capability surfaces:",
+        {
+            spec["name"]: [
+                _tool_name(tool)
+                for tool in spec.get(
+                    "tools",
+                    [],
+                )
+            ]
+            for spec in subagents
+        },
+    )
+
+    return subagents
+
+
+# =========================================================
 # CREATE AGENT
 # =========================================================
 
@@ -3897,8 +6018,6 @@ def _build_agent(
     system_prompt,
     enable_tools=True,
     enable_mcp_tools=True,
-    artifact_provider=None,
-    artifact_model=None,
     enable_native_skills=True,
 ):
     """Build the Deep Agents harness around our controlled QE tools."""
@@ -3908,8 +6027,6 @@ def _build_agent(
     tools = (
         build_native_tools(
             enable_mcp=bool(enable_mcp_tools),
-            artifact_provider=artifact_provider,
-            artifact_model=artifact_model,
         )
         if enable_tools
         else []
@@ -3919,6 +6036,18 @@ def _build_agent(
         StateBackend()
         if StateBackend is not None
         else None
+    )
+
+    capability_subagents = (
+        _build_capability_subagents(
+            parent_tools=tools,
+            enable_native_skills=(
+                enable_native_skills
+                and backend is not None
+            ),
+        )
+        if enable_tools
+        else []
     )
 
     # Do not inject a second low-threshold summarizer. Our deterministic
@@ -3933,6 +6062,11 @@ def _build_agent(
         "checkpointer": checkpointer,
         "name": "QE_Deep_Generic_Agent",
     }
+
+    if capability_subagents:
+        # Passing an explicit "general-purpose" spec prevents Deep Agents from
+        # silently injecting its default unrestricted general-purpose worker.
+        kwargs["subagents"] = capability_subagents
 
     if enable_native_skills and backend is not None:
         # This activates Deep Agents' built-in SkillsMiddleware. Skill contents
@@ -3950,6 +6084,7 @@ def _build_agent(
     agent = create_deep_agent(
         **kwargs
     )
+    print("Deep Agent graph created:", type(agent))
 
     agent.step_timeout = GRAPH_STEP_TIMEOUT_SECONDS
     return agent, checkpoint_backend
@@ -4637,12 +6772,18 @@ def _compact_thread_checkpoint(agent, config, force=False):
     protocol_status = _checkpoint_tool_protocol_status(messages)
     broken_tool_protocol = bool(protocol_status.get("broken"))
 
+    message_count_pressure = (
+        len(messages) > MAX_RECENT_MESSAGES
+        and before_chars >= MIN_CONTEXT_CHARS_FOR_MESSAGE_COUNT_COMPACTION
+    )
+    char_pressure = before_chars > MAX_MODEL_CONTEXT_CHARS
+
     if (
         not force
         and not unsafe_tool_calls
         and not broken_tool_protocol
-        and len(messages) <= MAX_RECENT_MESSAGES
-        and before_chars <= MAX_MODEL_CONTEXT_CHARS
+        and not message_count_pressure
+        and not char_pressure
     ):
         return False
 
@@ -4679,11 +6820,11 @@ def _compact_thread_checkpoint(agent, config, force=False):
     if unsafe_tool_calls:
         reasons.append("unsafe-tool-args")
 
-    if (
-        len(messages) > MAX_RECENT_MESSAGES
-        or before_chars > MAX_MODEL_CONTEXT_CHARS
-    ):
-        reasons.append("context-bound")
+    if char_pressure:
+        reasons.append("context-char-bound")
+
+    if message_count_pressure:
+        reasons.append("context-message-bound")
 
     if force and not reasons:
         reasons.append("forced")
@@ -4921,6 +7062,233 @@ def _tools_used_from_messages(
 
     return records
 
+
+def _stable_json_identity(value):
+    try:
+        return json.dumps(
+            value,
+            sort_keys=True,
+            ensure_ascii=False,
+            default=str,
+            separators=(",", ":"),
+        )
+    except Exception:
+        return str(value)
+
+
+def _tool_record_identity(record):
+    if not isinstance(record, dict):
+        return str(record)
+
+    return (
+        str(record.get("tool_name", "") or "").strip()
+        + "|"
+        + _stable_json_identity(
+            record.get("arguments", {}) or {}
+        )
+    )
+
+
+def _subagent_record_identity(record):
+    if not isinstance(record, dict):
+        return str(record)
+
+    return (
+        str(record.get("type", "") or "").strip()
+        + "|"
+        + re.sub(
+            r"\s+",
+            " ",
+            str(record.get("description", "") or "").strip(),
+        )
+    )
+
+
+def _delta_records(
+    current,
+    previous,
+    identity_fn,
+):
+    """Return records not already surfaced before an HITL interrupt."""
+
+    remaining = {}
+
+    for item in list(previous or []):
+        key = identity_fn(item)
+        remaining[key] = int(
+            remaining.get(key, 0)
+        ) + 1
+
+    delta = []
+
+    for item in list(current or []):
+        key = identity_fn(item)
+        count = int(
+            remaining.get(key, 0)
+        )
+
+        if count > 0:
+            remaining[key] = count - 1
+            continue
+
+        delta.append(item)
+
+    return delta
+
+
+def _current_turn_messages(
+    messages,
+):
+    """Return only messages belonging to the latest ordinary user turn.
+
+    This is the evidence boundary used by the UI/logging. Historical checkpoint
+    messages may remain available for audit/compaction, but they must not be
+    resurfaced as current tools/agents.
+    """
+
+    items = list(
+        messages
+        or []
+    )
+
+    latest_human_index = -1
+
+    for index in range(
+        len(items) - 1,
+        -1,
+        -1,
+    ):
+        if isinstance(
+            items[index],
+            HumanMessage,
+        ):
+            latest_human_index = index
+            break
+
+    if latest_human_index < 0:
+        return items
+
+    return items[
+        latest_human_index:
+    ]
+
+
+def _current_turn_tools_from_messages(
+    messages,
+):
+    """Reconstruct tool evidence only from the latest user turn."""
+
+    return _tools_used_from_messages(
+        _current_turn_messages(
+            messages
+        )
+    )
+
+
+def _current_turn_subagents_from_messages(
+    messages,
+):
+    """Return Deep Agents task() calls from only the latest user turn.
+
+    _tools_used_from_messages() intentionally reconstructs evidence across the
+    whole persisted checkpoint thread. That is useful for audit/history, but it
+    would over-count subagents in the UI after several turns.
+
+    This helper starts after the latest HumanMessage and inspects parent
+    AIMessage tool calls directly. Each native Deep Agents ``task`` call is one
+    delegated subagent invocation.
+    """
+
+    items = list(
+        messages
+        or []
+    )
+
+    if not items:
+        return []
+
+    latest_human_index = -1
+
+    for index in range(
+        len(items) - 1,
+        -1,
+        -1,
+    ):
+        if isinstance(
+            items[index],
+            HumanMessage,
+        ):
+            latest_human_index = index
+            break
+
+    if latest_human_index < 0:
+        return []
+
+    subagents_used = []
+
+    for message in items[
+        latest_human_index + 1:
+    ]:
+        if not isinstance(
+            message,
+            AIMessage,
+        ):
+            continue
+
+        for call in _normalized_ai_tool_calls(
+            message
+        ):
+            if not isinstance(
+                call,
+                dict,
+            ):
+                continue
+
+            tool_name = str(
+                call.get(
+                    "name",
+                    "",
+                )
+                or ""
+            ).strip()
+
+            if tool_name != "task":
+                continue
+
+            arguments = call.get(
+                "args",
+                {},
+            )
+
+            if not isinstance(
+                arguments,
+                dict,
+            ):
+                arguments = {}
+
+            subagents_used.append(
+                {
+                    "number": len(subagents_used) + 1,
+                    "type": str(
+                        arguments.get(
+                            "subagent_type",
+                            "general-purpose",
+                        )
+                        or "general-purpose"
+                    ),
+                    "description": str(
+                        arguments.get(
+                            "description",
+                            "",
+                        )
+                        or ""
+                    ),
+                }
+            )
+
+    return subagents_used
+
+
 def _snapshot_interrupt(
     snapshot,
 ):
@@ -5045,11 +7413,13 @@ def _build_pending_approval(
     thread_id,
     backend,
     tools_used,
+    subagents_used,
     system_prompt,
     active_skills,
     rag_sources,
     approved_workspaces,
     enable_mcp_tools=True,
+    artifact_requested=False,
 ):
     value = (
         interrupt_info.get(
@@ -5083,6 +7453,13 @@ def _build_pending_approval(
         "cwd": value.get(
             "cwd"
         ),
+        "timeout": int(
+            value.get(
+                "timeout",
+                60,
+            )
+            or 60
+        ),
         "resume_state": {
             "mode": "langgraph_deep_agent",
             "thread_id": thread_id,
@@ -5107,8 +7484,15 @@ def _build_pending_approval(
             "enable_mcp_tools": bool(
                 enable_mcp_tools
             ),
+            "artifact_requested": bool(
+                artifact_requested
+            ),
             "tools_used": list(
                 tools_used
+                or []
+            ),
+            "subagents_used": list(
+                subagents_used
                 or []
             ),
             "original_objective": _load_task_metadata(
@@ -5171,8 +7555,6 @@ def generic_agent(
 ):
     """Run one turn of the checkpointed Deep Agents Generic Agent."""
 
-    _reset_validation_state()
-
     user_prompt = str(
         user_prompt
         or ""
@@ -5193,7 +7575,14 @@ def generic_agent(
             "tool_engine": "deepagents",
             "thread_id": "",
             "checkpoint_backend": "",
+            "subagent_count": 0,
+            "subagents_used": [],
+            "artifact": None,
         }
+
+    artifact_requested = _artifact_requested(
+        user_prompt
+    )
 
     chat_history = list(
         chat_history
@@ -5212,6 +7601,26 @@ def generic_agent(
         or []
     )
 
+    target_urls = _extract_http_urls(
+        user_prompt
+    )
+    _set_active_external_hosts(
+        target_urls
+    )
+
+    current_project_path = _extract_windows_path(
+        user_prompt
+    )
+
+    repair_continuation_requested = (
+        _repair_continuation_requested(
+            user_prompt
+        )
+    )
+
+    # IMPORTANT: an ordinary project request receives a FRESH task-scoped run
+    # thread. HITL resumes never pass through this resolver; resume_generic_agent()
+    # reuses the exact interrupted thread from resume_state.
     resolved_thread_id = resolve_thread_id(
         user_prompt=user_prompt,
         chat_history=chat_history,
@@ -5237,18 +7646,19 @@ def generic_agent(
         ),
     )
 
+    enable_mcp_tools = _should_expose_mcp_tools(
+        user_prompt
+    )
+
     system_prompt = _build_system_prompt(
         document_context=document_context,
         approved_workspaces=approved_workspaces,
+        enable_mcp_tools=enable_mcp_tools,
     )
 
     llm = get_llm(
         provider=provider,
         model=model,
-    )
-
-    enable_mcp_tools = _should_expose_mcp_tools(
-        user_prompt
     )
 
     agent, backend = _build_agent(
@@ -5258,8 +7668,6 @@ def generic_agent(
             enable_tools
         ),
         enable_mcp_tools=enable_mcp_tools,
-        artifact_provider=provider,
-        artifact_model=model,
         enable_native_skills=bool(native_skill_files),
     )
 
@@ -5268,20 +7676,35 @@ def generic_agent(
             "thread_id": resolved_thread_id,
         },
         "recursion_limit": MAX_GRAPH_STEPS,
+        "max_concurrency": get_max_subagent_concurrency(),
     }
 
     print(
         "Generic Agent version:",
         GENERIC_AGENT_VERSION,
+
     )
     print(
         "Agent strategy:",
         "deepagents + langgraph_checkpoint",
     )
     print(
-        "Thread:",
+        "Subagents:",
+        (
+            "Deep Agents native task() | "
+            "capability_sets=read_only,write,execute,full,general-purpose | "
+            f"max_concurrency={get_max_subagent_concurrency()}"
+        ),
+    )
+    print(
+        "Task run thread:",
         resolved_thread_id,
     )
+    if current_project_path:
+        print(
+            "Project key:",
+            _project_key(current_project_path),
+        )
     print(
         "Checkpoint:",
         backend,
@@ -5298,8 +7721,8 @@ def generic_agent(
         ),
     )
 
-    # Resolve durable task metadata BEFORE message compaction. Objective/project
-    # root live outside messages and therefore survive summarization.
+    # Resolve durable metadata for THIS TASK RUN. Project files persist on disk;
+    # metadata/checkpoint history is intentionally scoped to the current run.
     task_state = _resolve_durable_task_state(
         agent=agent,
         config=config,
@@ -5319,6 +7742,92 @@ def generic_agent(
         task_state.get("project_root", "")
         or ""
     ).strip()
+
+    effective_project_root = (
+        current_project_path
+        or durable_project_root
+        or _project_path_from_request_or_history(
+            "",
+            chat_history,
+        )
+    )
+
+    # Re-parse recovered roots defensively so stale history/metadata created by
+    # an older path parser cannot poison validation or artifact lookup.
+    if effective_project_root:
+        reparsed_project_root = _extract_windows_path(
+            str(
+                effective_project_root
+            )
+        )
+
+        if reparsed_project_root:
+            effective_project_root = reparsed_project_root
+
+    project_memory_context = (
+        _project_memory_text(effective_project_root)
+        if effective_project_root
+        else ""
+    )
+
+    if project_memory_context:
+        print(
+            "Project memory:",
+            f"{len(project_memory_context)} chars",
+            "|",
+            _project_key(effective_project_root),
+        )
+
+    # REPAIR BUDGET IS TASK-SCOPED, NOT PROJECT-SCOPED.
+    #
+    # Every ordinary generic_agent() invocation is a fresh autonomous task run,
+    # therefore it MUST start a fresh repair budget once the effective project
+    # root is known. HITL resumes bypass generic_agent() and use
+    # resume_generic_agent(), so approvals inside the SAME autonomous task do
+    # not reset this budget.
+    #
+    # This prevents a stale 2/2 counter from a previous task leaking into a
+    # later user turn such as "continue fixing the remaining failed test".
+    if effective_project_root:
+        _begin_task_repair_budget(
+            effective_project_root
+        )
+
+        print(
+            "Task repair budget reset:",
+            f"0/{MAX_TASK_REPAIR_CYCLES}",
+            "|",
+            _canonical_project_key(
+                effective_project_root
+            ),
+            "| explicit_continuation=",
+            repair_continuation_requested,
+        )
+
+    if target_urls:
+        user_prompt = (
+            user_prompt
+            + "\n\nRUNTIME EXTERNAL TARGETS (never treat as filesystem paths):\n"
+            + "\n".join(f"- {url}" for url in target_urls)
+            + "\nFor automation/build work, gather live target evidence before "
+              "the first writable delegation whenever execution/browser/HTTP "
+              "capability is available. Keep that investigation bounded."
+        )
+
+    recommended_skills = _recommended_native_skill_names(
+        user_prompt,
+        available_native_skills,
+    )
+    user_prompt = _append_runtime_skill_hints(
+        user_prompt,
+        recommended_skills,
+    )
+
+    if recommended_skills:
+        print(
+            "Native skill hints:",
+            recommended_skills,
+        )
 
     # Deterministic sanitation/compaction is the only low-threshold context
     # manager in this build. Filesystem progress and durable task metadata are
@@ -5369,9 +7878,30 @@ def generic_agent(
             )
         ]
     else:
-        input_messages = _history_to_messages(
-            chat_history
-        )
+        if current_project_path or durable_project_root:
+            # Fresh project task run: filesystem is the authoritative continuity
+            # layer. Carry only a tiny amount of plain UI conversation context,
+            # never the prior run's LangGraph tool protocol.
+            input_messages = _history_to_messages(
+                list(chat_history or [])[-4:]
+            )
+        else:
+            input_messages = _history_to_messages(
+                chat_history
+            )
+
+        if project_memory_context:
+            input_messages.append(
+                HumanMessage(
+                    content=(
+                        project_memory_context
+                        + "\n\nUse this only as compact historical project context. "
+                          "Verify current state from the real filesystem before "
+                          "making evidence-sensitive decisions."
+                    )
+                )
+            )
+
         input_messages.append(
             HumanMessage(
                 content=user_prompt
@@ -5421,22 +7951,28 @@ def generic_agent(
         except Exception:
             checkpoint_messages = []
 
+        error_tools_used = _current_turn_tools_from_messages(
+            checkpoint_messages
+        )
+        error_subagents_used = _current_turn_subagents_from_messages(
+            checkpoint_messages
+        )
+
         return {
             "response": (
                 "The agent run stopped before completion:\n\n"
                 f"{error}\n\n"
-                "Completed tool/file work remains on disk and the latest "
-                "successful LangGraph state is checkpointed. Retry/continue "
-                f"using thread `{resolved_thread_id}`."
+                "Completed tool/file work remains on disk. For a project task, "
+                "send a new ordinary user request to continue from the filesystem; "
+                "do not reuse this failed run unless resolving an active HITL "
+                f"interrupt. Failed run thread: `{resolved_thread_id}`."
             ),
             "runtime_model": model,
             "selected_skills": _skills_used_from_tool_records(
-                _tools_used_from_messages(checkpoint_messages)
+                error_tools_used
             ),
             "rag_sources": rag_sources,
-            "tools_used": _tools_used_from_messages(
-                checkpoint_messages
-            ),
+            "tools_used": error_tools_used,
             "tools_enabled": bool(
                 enable_tools
             ),
@@ -5445,6 +7981,8 @@ def generic_agent(
             "tool_engine": "deepagents",
             "thread_id": resolved_thread_id,
             "checkpoint_backend": backend,
+            "subagent_count": len(error_subagents_used),
+            "subagents_used": error_subagents_used,
         }
 
     snapshot = agent.get_state(
@@ -5460,9 +7998,25 @@ def generic_agent(
             result
         )
 
-    tools_used = _tools_used_from_messages(
+    tools_used = _current_turn_tools_from_messages(
         messages
     )
+
+    # Current-turn-only Deep Agents delegation evidence for the UI.
+    # This deliberately does NOT count historical task() calls retained in the
+    # checkpoint from earlier user turns.
+    subagents_used = _current_turn_subagents_from_messages(
+        messages
+    )
+
+    print("\n=== PARENT TOOL CALLS ===")
+    for record in tools_used:
+        print(
+        record.get("tool_name"),
+        "|",
+        record.get("arguments"),
+        )
+        print("=========================\n")
 
     interrupt_info = _snapshot_interrupt(
         snapshot
@@ -5473,6 +8027,7 @@ def generic_agent(
         thread_id=resolved_thread_id,
         backend=backend,
         tools_used=tools_used,
+        subagents_used=subagents_used,
         system_prompt=system_prompt,
         active_skills=_skills_used_from_tool_records(
             tools_used
@@ -5480,6 +8035,7 @@ def generic_agent(
         rag_sources=rag_sources,
         approved_workspaces=approved_workspaces,
         enable_mcp_tools=enable_mcp_tools,
+        artifact_requested=artifact_requested,
     )
 
     last_ai = _last_ai_message(
@@ -5501,6 +8057,65 @@ def generic_agent(
             config,
         )
 
+    artifact = None
+
+    if (
+        not pending_approval
+        and artifact_requested
+        and effective_project_root
+    ):
+        validation_status = (
+            _project_current_validation_status(
+                effective_project_root
+            )
+        )
+
+        if validation_status.get(
+            "green"
+        ) is True:
+            packaged = _package_project_artifact(
+                effective_project_root
+            )
+
+            if packaged.get("success") is True:
+                artifact = packaged
+            else:
+                package_error = str(
+                    packaged.get("error", "")
+                    or "Unknown packaging error."
+                ).strip()
+
+                response_text = (
+                    response_text
+                    + "\n\n"
+                    + "Final validation is green, but ZIP packaging failed: "
+                    + package_error
+                ).strip()
+        else:
+            response_text = (
+                response_text
+                + "\n\n"
+                + _artifact_validation_failure_message(
+                    validation_status
+                )
+            ).strip()
+
+    if (
+        not pending_approval
+        and effective_project_root
+        and response_text
+    ):
+        project_event = _project_memory_event_from_run(
+            project_root=effective_project_root,
+            response_text=response_text,
+            tools_used=tools_used,
+        )
+        if project_event:
+            _append_project_memory_event(
+                effective_project_root,
+                project_event,
+            )
+
     return {
         "response": response_text,
         "runtime_model": _runtime_model(
@@ -5520,6 +8135,9 @@ def generic_agent(
         "tool_engine": "deepagents",
         "thread_id": resolved_thread_id,
         "checkpoint_backend": backend,
+        "subagent_count": len(subagents_used),
+        "subagents_used": subagents_used,
+        "artifact": artifact,
     }
 
 
@@ -5591,7 +8209,13 @@ def resume_generic_agent(
             approved_workspaces=state.get(
                 "approved_workspaces",
                 [],
-            )
+            ),
+            enable_mcp_tools=bool(
+                state.get(
+                    "enable_mcp_tools",
+                    False,
+                )
+            ),
         )
 
     llm = get_llm(
@@ -5602,7 +8226,7 @@ def resume_generic_agent(
     enable_mcp_tools = bool(
         state.get(
             "enable_mcp_tools",
-            True,
+            False,
         )
     )
 
@@ -5616,8 +8240,6 @@ def resume_generic_agent(
         system_prompt=system_prompt,
         enable_tools=True,
         enable_mcp_tools=enable_mcp_tools,
-        artifact_provider=provider,
-        artifact_model=model,
         enable_native_skills=bool(native_skill_files),
     )
 
@@ -5626,6 +8248,7 @@ def resume_generic_agent(
             "thread_id": thread_id,
         },
         "recursion_limit": MAX_GRAPH_STEPS,
+        "max_concurrency": get_max_subagent_concurrency(),
     }
 
     # IMPORTANT: do not mutate or compact graph state before Command(resume=...).
@@ -5679,6 +8302,13 @@ def resume_generic_agent(
         except Exception:
             messages = []
 
+        error_tools_used = _current_turn_tools_from_messages(
+            messages
+        )
+        error_subagents_used = _current_turn_subagents_from_messages(
+            messages
+        )
+
         return {
             "response": (
                 "The agent resumed the checkpoint, but execution stopped "
@@ -5688,21 +8318,21 @@ def resume_generic_agent(
             ),
             "runtime_model": model,
             "selected_skills": _skills_used_from_tool_records(
-                _tools_used_from_messages(messages)
+                error_tools_used
             ),
             "rag_sources": state.get(
                 "rag_sources",
                 [],
             ),
-            "tools_used": _tools_used_from_messages(
-                messages
-            ),
+            "tools_used": error_tools_used,
             "tools_enabled": True,
             "pending_approval": None,
             "execution_mode": "deep_agent",
             "tool_engine": "deepagents",
             "thread_id": thread_id,
             "checkpoint_backend": backend,
+            "subagent_count": len(error_subagents_used),
+            "subagents_used": error_subagents_used,
         }
 
     snapshot = agent.get_state(
@@ -5718,8 +8348,31 @@ def resume_generic_agent(
             result
         )
 
-    tools_used = _tools_used_from_messages(
+    full_tools_used = _tools_used_from_messages(
         messages
+    )
+    # Current-turn-only Deep Agents delegation evidence for the UI.
+    # On HITL resume, the latest HumanMessage is still the user turn that
+    # initiated the interrupted execution, so the same helper remains valid.
+    full_subagents_used = _current_turn_subagents_from_messages(
+        messages
+    )
+
+    tools_used = _delta_records(
+        full_tools_used,
+        state.get(
+            "tools_used",
+            [],
+        ),
+        _tool_record_identity,
+    )
+    subagents_used = _delta_records(
+        full_subagents_used,
+        state.get(
+            "subagents_used",
+            [],
+        ),
+        _subagent_record_identity,
     )
 
     interrupt_info = _snapshot_interrupt(
@@ -5730,11 +8383,27 @@ def resume_generic_agent(
         interrupt_info=interrupt_info,
         thread_id=thread_id,
         backend=backend,
-        tools_used=tools_used,
+        # Resume-state baseline must be cumulative checkpoint evidence, not the
+        # UI delta returned by this resume. Otherwise a second approval would
+        # treat earlier workers/tools as newly surfaced and replay them.
+        tools_used=full_tools_used,
+        subagents_used=full_subagents_used,
         system_prompt=system_prompt,
-        active_skills=state.get(
-            "selected_skills",
-            [],
+        active_skills=list(
+            dict.fromkeys(
+                [
+                    *list(
+                        state.get(
+                            "selected_skills",
+                            [],
+                        )
+                        or []
+                    ),
+                    *_skills_used_from_tool_records(
+                        full_tools_used
+                    ),
+                ]
+            )
         ),
         rag_sources=state.get(
             "rag_sources",
@@ -5745,26 +8414,120 @@ def resume_generic_agent(
             [],
         ),
         enable_mcp_tools=enable_mcp_tools,
+        artifact_requested=bool(
+            state.get(
+                "artifact_requested",
+                False,
+            )
+        ),
     )
 
     last_ai = _last_ai_message(
         messages
     )
 
+    artifact = None
+
+    if not pending_approval:
+        # Safe only after the interrupted transaction has fully resolved.
+        # Never compact/update an active HITL checkpoint.
+        _compact_thread_checkpoint(
+            agent,
+            config,
+        )
+
+        resume_project_root = str(
+            state.get("project_root", "")
+            or _load_task_metadata(thread_id).get("project_root", "")
+            or ""
+        ).strip()
+
+        resume_response_text = _response_text(
+            last_ai
+        )
+
+        if (
+            bool(
+                state.get(
+                    "artifact_requested",
+                    False,
+                )
+            )
+            and resume_project_root
+        ):
+            validation_status = (
+                _project_current_validation_status(
+                    resume_project_root
+                )
+            )
+
+            if validation_status.get(
+                "green"
+            ) is True:
+                packaged = _package_project_artifact(
+                    resume_project_root
+                )
+
+                if packaged.get("success") is True:
+                    artifact = packaged
+                else:
+                    package_error = str(
+                        packaged.get("error", "")
+                        or "Unknown packaging error."
+                    ).strip()
+
+                    resume_response_text = (
+                        resume_response_text
+                        + "\n\n"
+                        + "Final validation is green, but ZIP packaging failed: "
+                        + package_error
+                    ).strip()
+            else:
+                resume_response_text = (
+                    resume_response_text
+                    + "\n\n"
+                    + _artifact_validation_failure_message(
+                        validation_status
+                    )
+                ).strip()
+
+        if resume_project_root and resume_response_text:
+            project_event = _project_memory_event_from_run(
+                project_root=resume_project_root,
+                response_text=resume_response_text,
+                tools_used=full_tools_used,
+            )
+            if project_event:
+                _append_project_memory_event(
+                    resume_project_root,
+                    project_event,
+                )
+
     return {
         "response": (
             "The next terminal command requires explicit approval."
             if pending_approval
-            else _response_text(
-                last_ai
-            )
+            else resume_response_text
         ),
         "runtime_model": _runtime_model(
             last_ai,
             model,
         ),
-        "selected_skills": _skills_used_from_tool_records(
-            tools_used
+        "selected_skills": list(
+            dict.fromkeys(
+                [
+                    *list(
+                        state.get(
+                            "selected_skills",
+                            [],
+                        )
+                        or []
+                    ),
+                    *_skills_used_from_tool_records(
+                        full_tools_used
+                    ),
+                ]
+            )
         ),
         "rag_sources": state.get(
             "rag_sources",
@@ -5777,4 +8540,7 @@ def resume_generic_agent(
         "tool_engine": "deepagents",
         "thread_id": thread_id,
         "checkpoint_backend": backend,
+        "subagent_count": len(subagents_used),
+        "subagents_used": subagents_used,
+        "artifact": artifact,
     }
