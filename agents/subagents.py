@@ -22,6 +22,9 @@ from pathlib import Path
 from typing import Iterable
 
 
+SUBAGENT_POLICY_VERSION = "v37.6.4.14-bounded-execution-policy"
+
+
 MAX_CONCURRENT_SUBAGENTS = max(
     1,
     min(
@@ -92,6 +95,51 @@ CAPABILITY_TOOL_MAP = {
     CAPABILITY_EXECUTE: EXECUTE_TOOLS,
     CAPABILITY_FULL: FULL_TOOLS,
 }
+
+
+# Host execution is intentionally centralized behind one tool.  No capability
+# profile receives a second/raw shell execution surface.
+HOST_EXECUTION_TOOLS = frozenset({"run_command"})
+
+# These tools are parent-only orchestration capabilities and must never leak
+# into delegated worker surfaces.
+PARENT_ONLY_TOOLS = frozenset({"register_subagent_write_scope"})
+
+
+def _validate_capability_invariants() -> None:
+    """Fail fast if a future edit weakens the subagent security boundary."""
+
+    for profile_name, allowed_tools in CAPABILITY_TOOL_MAP.items():
+        leaked_parent_tools = set(allowed_tools).intersection(PARENT_ONLY_TOOLS)
+        if leaked_parent_tools:
+            raise RuntimeError(
+                f"Subagent profile {profile_name!r} exposes parent-only tools: "
+                f"{sorted(leaked_parent_tools)}"
+            )
+
+        unexpected_execution_tools = {
+            tool
+            for tool in allowed_tools
+            if tool in HOST_EXECUTION_TOOLS and tool != "run_command"
+        }
+        if unexpected_execution_tools:
+            raise RuntimeError(
+                f"Subagent profile {profile_name!r} exposes unsupported host "
+                f"execution tools: {sorted(unexpected_execution_tools)}"
+            )
+
+    if "run_command" in READ_ONLY_TOOLS or "run_command" in WRITE_TOOLS:
+        raise RuntimeError(
+            "read_only/write profiles must not receive host execution capability."
+        )
+
+    if "run_command" not in EXECUTE_TOOLS or "run_command" not in FULL_TOOLS:
+        raise RuntimeError(
+            "execute/full profiles must use the centralized run_command boundary."
+        )
+
+
+_validate_capability_invariants()
 
 
 @dataclass(frozen=True)
@@ -384,11 +432,14 @@ CAPABILITY SETS
    execution, and MCP discovery/calls when MCP is exposed for the request.
    Use for tests, builds, diagnostics, CLI/browser investigation, and
    Playwright MCP investigation. It cannot mutate real project files.
+   Every host command goes through the SAME centralized run_command boundary
+   used by the parent; workers never receive a raw subprocess/shell bypass.
 
 4. full
    Generic worker with read + ownership-enforced write + execute/MCP. Use only
    when one isolated task genuinely requires all of those capabilities and
-   splitting the work would materially reduce effectiveness.
+   splitting the work would materially reduce effectiveness. Its execution
+   capability is still only the centralized run_command boundary.
 
 The capability label selects tools; it does not define a different agent role,
 personality, or reasoning policy.
@@ -442,6 +493,24 @@ EXTERNAL TARGET / MCP INVESTIGATION
   explicit MCP requirement.
 - Keep live investigation bounded and return once enough evidence exists for
   implementation.
+- MCP discovery/investigation budgets are enforced by the Generic Agent runtime.
+  If an MCP call returns a budget/phase-limit result, do not retry the same broad
+  discovery loop or attempt to bypass it through another worker.
+
+HOST EXECUTION / HITL POLICY
+- Parent, execute, full, and general-purpose workers all use the same
+  run_command implementation. There is no subagent-specific terminal bypass.
+- The terminal tool, not model wording, is authoritative for safe,
+  approval-required, and blocked commands.
+- Environment/dependency mutation (for example npm/pip/browser installation)
+  requires explicit user approval.
+- Destructive commands remain blocked even when a worker asks for them.
+- On Windows, do not use bash/sh/wsl or Unix-only inspection commands such as
+  cat/head/tail. Use workspace tools for filesystem inspection and native
+  Windows command forms for finite execution.
+- If run_command reports approval_required, policy_blocked, OS-policy blocked,
+  timeout, or diagnostic-limit evidence, return that evidence instead of
+  attempting an alternate shell path to evade the policy.
 
 VALIDATION AND REPAIR
 - Validate in dependency order and stop on the first failed prerequisite.

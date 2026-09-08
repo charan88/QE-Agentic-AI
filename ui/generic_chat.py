@@ -514,6 +514,17 @@ def render_command_approval_panel():
             "resume_state"
         )
 
+        pending_runtime_skills = []
+        if isinstance(resume_state, dict):
+            pending_runtime_skills = [
+                item
+                for item in list(
+                    resume_state.get("runtime_skills", [])
+                    or []
+                )
+                if isinstance(item, dict)
+            ]
+
         command_timeout = max(
             1,
             min(
@@ -626,6 +637,8 @@ def render_command_approval_panel():
                 ],
                 "subagent_count": 0,
                 "subagents_used": [],
+                "runtime_skills": pending_runtime_skills,
+                "operational_summary": {},
             }
         )
 
@@ -721,6 +734,21 @@ def render_command_approval_panel():
                     "artifact"
                 )
 
+                resumed_execution_events = resumed.get(
+                    "execution_events",
+                    [],
+                )
+
+                resumed_runtime_skills = resumed.get(
+                    "runtime_skills",
+                    [],
+                )
+
+                resumed_operational_summary = resumed.get(
+                    "operational_summary",
+                    {},
+                )
+
                 next_pending = (
                     resumed.get(
                         "pending_approval"
@@ -761,6 +789,15 @@ def render_command_approval_panel():
                         ),
                         "artifact": (
                             resumed_artifact
+                        ),
+                        "execution_events": (
+                            resumed_execution_events
+                        ),
+                        "runtime_skills": (
+                            resumed_runtime_skills
+                        ),
+                        "operational_summary": (
+                            resumed_operational_summary
                         ),
                     }
                 )
@@ -823,6 +860,20 @@ def render_command_approval_panel():
             "command"
         )
 
+        reject_resume_state = pending.get(
+            "resume_state"
+        )
+        reject_runtime_skills = []
+        if isinstance(reject_resume_state, dict):
+            reject_runtime_skills = [
+                item
+                for item in list(
+                    reject_resume_state.get("runtime_skills", [])
+                    or []
+                )
+                if isinstance(item, dict)
+            ]
+
         st.session_state[
             "generic_command_approval_result"
         ] = {
@@ -852,6 +903,8 @@ def render_command_approval_panel():
                 "tools_used": [],
                 "subagent_count": 0,
                 "subagents_used": [],
+                "runtime_skills": reject_runtime_skills,
+                "operational_summary": {},
             }
         )
 
@@ -1297,6 +1350,189 @@ def render_subagent_summary(
 
 
 
+
+# =========================================================
+# RUNTIME SKILLS + OPERATIONAL TRUTH
+# =========================================================
+
+def render_skill_summary(
+    native_skills=None,
+    runtime_skills=None,
+):
+    """Render native and uploaded runtime skills as distinct concepts."""
+
+    native_skills = [
+        str(item).strip()
+        for item in list(native_skills or [])
+        if str(item).strip()
+    ]
+
+    runtime_skills = [
+        item
+        for item in list(runtime_skills or [])
+        if isinstance(item, dict)
+    ]
+
+    if native_skills:
+        st.caption(
+            "🧠 Native Skills used: "
+            + ", ".join(native_skills)
+        )
+    else:
+        st.caption("🧠 Native Skills used: None")
+
+    runtime_names = []
+    for item in runtime_skills:
+        name = str(
+            item.get("name")
+            or item.get("source")
+            or ""
+        ).strip()
+        if name and name not in runtime_names:
+            runtime_names.append(name)
+
+    if runtime_names:
+        st.caption(
+            "⚡ Runtime Skills: "
+            + ", ".join(runtime_names)
+        )
+    else:
+        st.caption("⚡ Runtime Skills: None")
+
+
+def render_operational_summary(
+    operational_summary=None,
+):
+    """Render deterministic runtime facts supplied by generic_agent.py."""
+
+    summary = (
+        dict(operational_summary)
+        if isinstance(operational_summary, dict)
+        else {}
+    )
+
+    if not summary:
+        return
+
+    approvals_required = int(
+        summary.get("approval_required_count", 0) or 0
+    )
+    approvals_resolved = int(
+        summary.get("approval_resolved_count", 0) or 0
+    )
+    commands_started = int(
+        summary.get("commands_started_count", 0) or 0
+    )
+    commands_finished = int(
+        summary.get("commands_finished_count", 0) or 0
+    )
+    commands_passed = int(
+        summary.get("commands_passed_count", 0) or 0
+    )
+    commands_failed = int(
+        summary.get("commands_failed_count", 0) or 0
+    )
+    commands_blocked = int(
+        summary.get("commands_blocked_count", 0) or 0
+    )
+
+    if (
+        approvals_required <= 0
+        and approvals_resolved <= 0
+        and commands_started <= 0
+        and commands_finished <= 0
+        and commands_blocked <= 0
+    ):
+        return
+
+    with st.expander(
+        "📊 Runtime facts",
+        expanded=False,
+    ):
+        st.caption(
+            "HITL approvals: "
+            f"{approvals_resolved} resolved / "
+            f"{approvals_required} required"
+        )
+        st.caption(
+            "Commands: "
+            f"{commands_started} started · "
+            f"{commands_finished} finished · "
+            f"{commands_passed} passed · "
+            f"{commands_failed} failed · "
+            f"{commands_blocked} blocked"
+        )
+
+
+# =========================================================
+# NESTED EXECUTION VISIBILITY
+# =========================================================
+
+def render_execution_events(execution_events=None):
+    """Show command/MCP activity captured inside parent and task() workers."""
+
+    events = list(execution_events or [])
+    if not events:
+        return
+
+    command_events = [
+        item for item in events
+        if str(item.get("type", "")).startswith("command_")
+    ]
+    mcp_events = [
+        item for item in events
+        if str(item.get("type", "")).startswith("mcp_")
+    ]
+
+    if not command_events and not mcp_events:
+        return
+
+    with st.expander("▶️ Execution activity", expanded=True):
+        for event in command_events:
+            event_type = str(event.get("type", ""))
+            command = str(event.get("command", "") or "").strip()
+            cwd = str(event.get("cwd", "") or "").strip()
+
+            if event_type == "command_started":
+                st.markdown("**▶ Command started**")
+            elif event_type == "command_finished":
+                success = bool(event.get("success"))
+                st.markdown("**✅ Command passed**" if success else "**❌ Command failed**")
+            elif event_type == "command_approval_required":
+                st.markdown("**⚠️ Command requires approval**")
+            elif event_type == "command_approval_resolved":
+                approved = bool(event.get("approved"))
+                st.markdown(
+                    "**✅ Command approval resolved: approved**"
+                    if approved
+                    else "**❌ Command approval resolved: rejected**"
+                )
+            elif event_type == "command_blocked":
+                st.markdown("**⛔ Command blocked by policy**")
+            else:
+                continue
+
+            if command:
+                st.code(command, language=None)
+            if cwd:
+                st.caption(f"cwd: {cwd}")
+            if event.get("timed_out"):
+                st.caption("Timed out: yes")
+
+        # MCP is summarized rather than dumping browser payloads into the UI.
+        investigation_calls = [
+            item for item in mcp_events
+            if item.get("type") == "mcp_call"
+        ]
+        if investigation_calls:
+            latest = investigation_calls[-1]
+            st.caption(
+                "MCP budget usage: "
+                f"{latest.get('kind', 'investigation')} "
+                f"{latest.get('count', 0)}/{latest.get('limit', 0)}"
+            )
+
+
 # =========================================================
 # DOWNLOADABLE ARTIFACTS
 # =========================================================
@@ -1438,20 +1674,25 @@ def render_chat_history():
                     "artifact"
                 )
 
-                if saved_skills:
+                saved_execution_events = message.get(
+                    "execution_events",
+                    [],
+                )
 
-                    st.caption(
-                        "🧠 Skills used: "
-                        + ", ".join(
-                            saved_skills
-                        )
-                    )
+                saved_runtime_skills = message.get(
+                    "runtime_skills",
+                    [],
+                )
 
-                else:
+                saved_operational_summary = message.get(
+                    "operational_summary",
+                    {},
+                )
 
-                    st.caption(
-                        "🧠 Skills used: None"
-                    )
+                render_skill_summary(
+                    native_skills=saved_skills,
+                    runtime_skills=saved_runtime_skills,
+                )
 
                 if saved_model:
 
@@ -1503,6 +1744,14 @@ def render_chat_history():
                     subagents_used=(
                         saved_subagents
                     ),
+                )
+
+                render_execution_events(
+                    saved_execution_events
+                )
+
+                render_operational_summary(
+                    saved_operational_summary
                 )
 
             st.markdown(
@@ -1807,6 +2056,21 @@ def render_generic_chat():
             "artifact"
         )
 
+        execution_events = result.get(
+            "execution_events",
+            [],
+        )
+
+        runtime_skills = result.get(
+            "runtime_skills",
+            [],
+        )
+
+        operational_summary = result.get(
+            "operational_summary",
+            {},
+        )
+
         pending_approval = (
             result.get(
                 "pending_approval"
@@ -1836,25 +2100,18 @@ def render_generic_chat():
         subagent_count = 0
         subagents_used = []
         artifact = None
+        execution_events = []
+        runtime_skills = []
+        operational_summary = {}
 
     with st.chat_message(
         "assistant"
     ):
 
-        if active_skills:
-
-            st.caption(
-                "🧠 Skills used: "
-                + ", ".join(
-                    active_skills
-                )
-            )
-
-        else:
-
-            st.caption(
-                "🧠 Skills used: None"
-            )
+        render_skill_summary(
+            native_skills=active_skills,
+            runtime_skills=runtime_skills,
+        )
 
         st.caption(
             f"⚡ Model: {runtime_model}"
@@ -1906,6 +2163,14 @@ def render_generic_chat():
             ),
         )
 
+        render_execution_events(
+            execution_events
+        )
+
+        render_operational_summary(
+            operational_summary
+        )
+
         st.markdown(
             response
         )
@@ -1938,6 +2203,9 @@ def render_generic_chat():
             "tools_used": tools_used,
             "subagent_count": subagent_count,
             "subagents_used": subagents_used,
+            "execution_events": execution_events,
+            "runtime_skills": runtime_skills,
+            "operational_summary": operational_summary,
             "artifact": artifact,
         }
     )

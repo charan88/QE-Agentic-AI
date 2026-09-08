@@ -53,6 +53,7 @@ import sqlite3
 import threading
 import time
 import zipfile
+import contextvars
 from pathlib import Path
 from typing import Any, Optional
 import secrets
@@ -101,12 +102,287 @@ from tools.registry import execute_tool
 from tools.mcp_tool import get_enabled_mcp_aliases
 
 
-GENERIC_AGENT_VERSION = "v37.6.4.13-latest-validator-wins"
+GENERIC_AGENT_VERSION = "v37.6.4.19-safe-runtime-reconciliation"
 
 # One graph step is normally either a model step or a tool step.
 # This is a resource/safety bound, not a project-generation workflow.
-MAX_GRAPH_STEPS = 60
+MAX_GRAPH_STEPS = max(
+    60,
+    min(
+        120,
+        int(os.getenv("QE_AGENT_MAX_GRAPH_STEPS", "90")),
+    ),
+)
 GRAPH_STEP_TIMEOUT_SECONDS = 300
+
+
+# Bounded live-target investigation. This does not create a custom workflow; it
+# simply prevents MCP discovery/browser exploration from consuming an entire
+# LangGraph run. The current run context is inherited by native task() workers.
+MAX_MCP_DISCOVERY_CALLS = max(
+    1,
+    min(
+        8,
+        int(os.getenv("QE_AGENT_MAX_MCP_DISCOVERY_CALLS", "4")),
+    ),
+)
+MAX_MCP_INVESTIGATION_CALLS = max(
+    3,
+    min(
+        30,
+        int(os.getenv("QE_AGENT_MAX_MCP_INVESTIGATION_CALLS", "12")),
+    ),
+)
+
+# Runtime event capture gives the parent/UI visibility into nested execute/full
+# subagent command activity. contextvars propagate through normal async/task
+# boundaries without changing the Deep Agents architecture.
+_ACTIVE_RUN_ID = contextvars.ContextVar("qe_agent_active_run_id", default="")
+_RUN_EVENT_LOCK = threading.Lock()
+_RUN_EVENTS: dict[str, list[dict[str, Any]]] = {}
+_RUN_MCP_STATE: dict[str, dict[str, int]] = {}
+MAX_RUN_EVENTS = max(
+    50,
+    min(
+        1000,
+        int(os.getenv("QE_AGENT_MAX_RUN_EVENTS", "300")),
+    ),
+)
+
+def _begin_runtime_observability(run_id):
+    key = str(run_id or "").strip()
+    if not key:
+        return None
+    with _RUN_EVENT_LOCK:
+        _RUN_EVENTS[key] = []
+        _RUN_MCP_STATE[key] = {"discovery": 0, "investigation": 0}
+    return _ACTIVE_RUN_ID.set(key)
+
+def _end_runtime_observability(token):
+    if token is not None:
+        try:
+            _ACTIVE_RUN_ID.reset(token)
+        except Exception:
+            pass
+
+def _runtime_run_id():
+    return str(_ACTIVE_RUN_ID.get() or "").strip()
+
+def _emit_runtime_event(event_type, **payload):
+    run_id = _runtime_run_id()
+    if not run_id:
+        return
+    event = {
+        "type": str(event_type or "event"),
+        "timestamp": time.time(),
+        **payload,
+    }
+    with _RUN_EVENT_LOCK:
+        events = _RUN_EVENTS.setdefault(run_id, [])
+        events.append(event)
+        if len(events) > MAX_RUN_EVENTS:
+            del events[:-MAX_RUN_EVENTS]
+
+def _runtime_events(run_id):
+    key = str(run_id or "").strip()
+    with _RUN_EVENT_LOCK:
+        return [dict(item) for item in _RUN_EVENTS.get(key, [])]
+
+
+def _operational_summary_from_events(events):
+    """Derive operational facts from runtime evidence, never model prose."""
+
+    items = [
+        dict(item)
+        for item in list(events or [])
+        if isinstance(item, dict)
+    ]
+
+    approvals_required = [
+        item for item in items
+        if item.get("type") == "command_approval_required"
+    ]
+    approvals_resolved = [
+        item for item in items
+        if item.get("type") == "command_approval_resolved"
+    ]
+    commands_started = [
+        item for item in items
+        if item.get("type") == "command_started"
+    ]
+    commands_finished = [
+        item for item in items
+        if item.get("type") == "command_finished"
+    ]
+    commands_blocked = [
+        item for item in items
+        if item.get("type") == "command_blocked"
+    ]
+
+    return {
+        "approval_required_count": len(approvals_required),
+        "approval_resolved_count": len(approvals_resolved),
+        "approvals": [
+            {
+                "command": str(item.get("command", "") or ""),
+                "cwd": item.get("cwd"),
+                "timestamp": item.get("timestamp"),
+            }
+            for item in approvals_required
+        ],
+        "commands_started_count": len(commands_started),
+        "commands_finished_count": len(commands_finished),
+        "commands_blocked_count": len(commands_blocked),
+        "commands_passed_count": sum(
+            1 for item in commands_finished
+            if item.get("success") is True
+        ),
+        "commands_failed_count": sum(
+            1 for item in commands_finished
+            if item.get("success") is False
+        ),
+        "mcp_call_count": sum(
+            1 for item in items
+            if item.get("type") in {"mcp_call", "mcp_tool_started"}
+        ),
+    }
+
+
+
+def _reconcile_response_with_operational_summary(
+    response_text,
+    operational_summary,
+):
+    """Make model prose consistent with runtime-owned operational evidence.
+
+    Runtime events are authoritative for command/HITL facts. The model may
+    summarize business/technical findings, but it must not contradict observed
+    approval counts or command outcomes.
+    """
+
+    text = str(response_text or "").strip()
+    summary = (
+        dict(operational_summary)
+        if isinstance(operational_summary, dict)
+        else {}
+    )
+
+    required = int(summary.get("approval_required_count", 0) or 0)
+    resolved = int(summary.get("approval_resolved_count", 0) or 0)
+    started = int(summary.get("commands_started_count", 0) or 0)
+    finished = int(summary.get("commands_finished_count", 0) or 0)
+    passed = int(summary.get("commands_passed_count", 0) or 0)
+    failed = int(summary.get("commands_failed_count", 0) or 0)
+    blocked = int(summary.get("commands_blocked_count", 0) or 0)
+
+    if (
+        required <= 0
+        and resolved <= 0
+        and started <= 0
+        and finished <= 0
+        and blocked <= 0
+    ):
+        return text
+
+    approval_lines = [
+        "## HITL approvals — runtime verified",
+        "",
+        (
+            f"- Approval-required command events: **{required}**"
+        ),
+        (
+            f"- Approval resolutions recorded: **{resolved}**"
+        ),
+    ]
+
+    approvals = [
+        item
+        for item in list(summary.get("approvals", []) or [])
+        if isinstance(item, dict)
+    ]
+
+    if approvals:
+        approval_lines.append("- Commands requiring approval:")
+        seen = set()
+        for item in approvals:
+            command = str(item.get("command", "") or "").strip()
+            cwd = str(item.get("cwd", "") or "").strip()
+            key = (command, cwd)
+            if not command or key in seen:
+                continue
+            seen.add(key)
+            suffix = f" (cwd: `{cwd}`)" if cwd else ""
+            approval_lines.append(f"  - `{command}`{suffix}")
+
+    approval_lines.extend(
+        [
+            "",
+            "## Command execution — runtime verified",
+            "",
+            (
+                f"- Started: **{started}** · Finished: **{finished}** · "
+                f"Passed: **{passed}** · Failed: **{failed}** · "
+                f"Blocked: **{blocked}**"
+            ),
+        ]
+    )
+
+    authoritative_block = "\n".join(approval_lines).strip()
+
+    # Replace any model-authored HITL section because those facts belong to the
+    # runtime, not to model inference. Match until the next markdown heading.
+    hitl_section_re = re.compile(
+        r"(?ims)^#{1,6}\s+(?:\d+\.\s*)?HITL\s+approvals?[^\n]*\n"
+        r".*?(?=^#{1,6}\s+|\Z)"
+    )
+
+    if hitl_section_re.search(text):
+        # IMPORTANT: use a callable replacement. ``authoritative_block`` may
+        # contain Windows paths such as ``D:\\QE Accelerator\\...``. Passing
+        # such text directly as the replacement string makes ``re.sub`` parse
+        # backslash sequences (for example ``\\Q``) as replacement escapes and
+        # can raise ``re.error: bad escape`` during HITL resume.
+        text = hitl_section_re.sub(
+            lambda _match: authoritative_block + "\n\n",
+            text,
+            count=1,
+        ).strip()
+    else:
+        text = (
+            text
+            + "\n\n"
+            + authoritative_block
+        ).strip()
+
+    return text
+
+
+def _consume_mcp_budget(kind):
+    run_id = _runtime_run_id()
+    if not run_id:
+        return None
+    key = "discovery" if str(kind) == "discovery" else "investigation"
+    limit = MAX_MCP_DISCOVERY_CALLS if key == "discovery" else MAX_MCP_INVESTIGATION_CALLS
+    with _RUN_EVENT_LOCK:
+        state = _RUN_MCP_STATE.setdefault(run_id, {"discovery": 0, "investigation": 0})
+        used = int(state.get(key, 0))
+        if used >= limit:
+            return {
+                "success": False,
+                "mcp_budget_reached": True,
+                "mcp_budget_kind": key,
+                "mcp_calls_used": used,
+                "mcp_call_limit": limit,
+                "error": (
+                    f"MCP {key} budget reached ({used}/{limit}). Stop broad "
+                    "investigation and continue from collected evidence, or report "
+                    "the specific missing evidence as a blocker."
+                ),
+            }
+        state[key] = used + 1
+        current = state[key]
+    _emit_runtime_event("mcp_call", kind=key, count=current, limit=limit)
+    return None
 
 # Browser/integration validation may exceed the terminal tool's generic
 # one-minute default. Use a bounded 120s default (environment-configurable) so a
@@ -2441,15 +2717,35 @@ _VALIDATION_STATE = {
     "failures": {},
 }
 
-# Hard task-level repair budget. This is intentionally independent of
-# mutation_generation: changing a file must NOT reset the number of repair
-# delegations already consumed by the current autonomous task.
-MAX_TASK_REPAIR_CYCLES = max(
+# Bounded stage-scoped repair budgets. A single API failure must not consume the
+# entire repair capacity before UI validation begins, but the task still has a
+# hard total cap so autonomous repair cannot become open-ended.
+MAX_STAGE_REPAIR_CYCLES = max(
     0,
-    int(os.getenv("QE_AGENT_MAX_TASK_REPAIR_CYCLES", "2")),
+    int(os.getenv("QE_AGENT_MAX_STAGE_REPAIR_CYCLES", "2")),
 )
+MAX_TOTAL_TASK_REPAIR_CYCLES = max(
+    MAX_STAGE_REPAIR_CYCLES,
+    int(os.getenv("QE_AGENT_MAX_TOTAL_TASK_REPAIR_CYCLES", "6")),
+)
+# Backward-compatible name used in UI/log messages.
+MAX_TASK_REPAIR_CYCLES = MAX_TOTAL_TASK_REPAIR_CYCLES
 _TASK_REPAIR_STATE_LOCK = threading.Lock()
 _TASK_REPAIR_STATE: dict[str, dict[str, Any]] = {}
+
+def _validation_stage(command):
+    value = str(command or "").lower()
+    if any(token in value for token in ("typecheck", "tsc ", "tsc --", " lint", " build", " compile")):
+        return "static"
+    if any(token in value for token in ("tests/api", "test:api", " api ", "\\api\\")):
+        return "api"
+    if any(token in value for token in ("tests/ui", "test:ui", " ui ", "\\ui\\")):
+        return "ui"
+    if any(token in value for token in ("tests/e2e", "test:e2e", "cross-layer", "cross_layer", " e2e ", "\\e2e\\")):
+        return "e2e"
+    if _looks_like_test_execution(value):
+        return "tests"
+    return "general"
 
 
 def _canonical_project_key(path):
@@ -2469,7 +2765,9 @@ def _begin_task_repair_budget(project_root):
     with _TASK_REPAIR_STATE_LOCK:
         _TASK_REPAIR_STATE[key] = {
             "repair_cycles": 0,
+            "repair_cycles_by_stage": {},
             "awaiting_repair": False,
+            "awaiting_stage": "general",
         }
 
     _reset_local_diagnostic_budget(project_root)
@@ -2498,30 +2796,34 @@ def _matching_repair_project(paths):
     return max(candidates, key=len)
 
 
-def _mark_task_validation_result(cwd, success):
+def _mark_task_validation_result(cwd, success, command=""):
     key = _canonical_project_key(cwd)
     if not key:
         return
 
+    stage = _validation_stage(command)
+
     with _TASK_REPAIR_STATE_LOCK:
         state = _TASK_REPAIR_STATE.get(key)
         if state is None:
-            state = {"repair_cycles": 0, "awaiting_repair": False}
+            state = {
+                "repair_cycles": 0,
+                "repair_cycles_by_stage": {},
+                "awaiting_repair": False,
+                "awaiting_stage": "general",
+            }
             _TASK_REPAIR_STATE[key] = state
 
         if success:
             state["awaiting_repair"] = False
+            state["awaiting_stage"] = "general"
         else:
             state["awaiting_repair"] = True
+            state["awaiting_stage"] = stage
 
 
 def _consume_task_repair_budget(owned_files, owned_directories, label):
-    """Consume one repair cycle after concrete validation failure evidence.
-
-    The decision does not depend on the model-provided label: if validation for
-    the active project failed and the next writable scope is inside that project,
-    it is a repair delegation and consumes the task-level budget.
-    """
+    """Consume one bounded repair cycle for the stage that just failed."""
 
     paths = [*list(owned_files or []), *list(owned_directories or [])]
     key = _matching_repair_project(paths)
@@ -2534,7 +2836,10 @@ def _consume_task_repair_budget(owned_files, owned_directories, label):
         if not state or not bool(state.get("awaiting_repair")):
             return None
 
-        used = int(state.get("repair_cycles", 0))
+        stage = str(state.get("awaiting_stage", "general") or "general")
+        total_used = int(state.get("repair_cycles", 0))
+        per_stage = dict(state.get("repair_cycles_by_stage", {}) or {})
+        stage_used = int(per_stage.get(stage, 0))
 
         if list(owned_directories or []):
             return {
@@ -2545,6 +2850,7 @@ def _consume_task_repair_budget(owned_files, owned_directories, label):
                     "Directory-wide repair ownership is blocked regardless of label."
                 ),
                 "project_root": key,
+                "repair_stage": stage,
                 "label": str(label or "")[:200],
             }
 
@@ -2558,30 +2864,54 @@ def _consume_task_repair_budget(owned_files, owned_directories, label):
                     "Use only files implicated by concrete failure evidence."
                 ),
                 "project_root": key,
+                "repair_stage": stage,
                 "label": str(label or "")[:200],
             }
 
-        if used >= MAX_TASK_REPAIR_CYCLES:
+        if stage_used >= MAX_STAGE_REPAIR_CYCLES:
             return {
                 "success": False,
                 "repair_limit_reached": True,
+                "repair_stage": stage,
                 "error": (
-                    f"Task-level repair limit reached: {used}/"
-                    f"{MAX_TASK_REPAIR_CYCLES}. Stop creating repair workers "
-                    "and report the remaining validation blocker."
+                    f"Stage repair limit reached for {stage}: {stage_used}/"
+                    f"{MAX_STAGE_REPAIR_CYCLES}. Report the remaining {stage} "
+                    "validation blocker instead of looping."
                 ),
                 "project_root": key,
-                "label": str(label or "")[:200],
-                "repair_cycles_used": used,
-                "repair_cycle_limit": MAX_TASK_REPAIR_CYCLES,
+                "repair_cycles_used": total_used,
+                "repair_cycle_limit": MAX_TOTAL_TASK_REPAIR_CYCLES,
+                "stage_repair_cycles_used": stage_used,
+                "stage_repair_cycle_limit": MAX_STAGE_REPAIR_CYCLES,
             }
 
-        state["repair_cycles"] = used + 1
+        if total_used >= MAX_TOTAL_TASK_REPAIR_CYCLES:
+            return {
+                "success": False,
+                "repair_limit_reached": True,
+                "repair_stage": stage,
+                "error": (
+                    f"Total task repair limit reached: {total_used}/"
+                    f"{MAX_TOTAL_TASK_REPAIR_CYCLES}. Stop creating repair workers "
+                    "and report the remaining blocker."
+                ),
+                "project_root": key,
+                "repair_cycles_used": total_used,
+                "repair_cycle_limit": MAX_TOTAL_TASK_REPAIR_CYCLES,
+            }
+
+        total_used += 1
+        stage_used += 1
+        per_stage[stage] = stage_used
+        state["repair_cycles"] = total_used
+        state["repair_cycles_by_stage"] = per_stage
         state["awaiting_repair"] = False
+        state["awaiting_stage"] = "general"
 
         print(
             "Task repair cycle:",
-            f"{state['repair_cycles']}/{MAX_TASK_REPAIR_CYCLES}",
+            f"{total_used}/{MAX_TOTAL_TASK_REPAIR_CYCLES}",
+            f"| stage={stage} {stage_used}/{MAX_STAGE_REPAIR_CYCLES}",
             "|", key,
         )
 
@@ -2662,7 +2992,7 @@ def _record_validator(command, cwd, result):
         isinstance(result, dict) and result.get("success")
     )
     if _looks_like_validation_command(command):
-        _mark_task_validation_result(cwd, validator_success)
+        _mark_task_validation_result(cwd, validator_success, command)
         _mark_local_validation_failure(cwd, validator_success)
 
     if validator_success:
@@ -3402,6 +3732,111 @@ def _extract_http_urls(text: str) -> list[str]:
     return cleaned
 
 
+def _force_noninteractive_playwright_reporter(command: str) -> str:
+    """Force autonomous Playwright test execution to a terminal-only reporter.
+
+    Generated Playwright projects may configure the HTML reporter. During
+    Generic Agent validation that reporter can auto-open an interactive report
+    window on failures. The runtime must remain non-interactive, so every
+    Playwright test command that does not explicitly choose a reporter is
+    normalized to ``--reporter=line``. Explicit reporter choices are preserved.
+    """
+
+    value = str(command or "").strip()
+    if not value:
+        return value
+
+    playwright_test_re = re.compile(r"(?is)\bnpx(?:\.cmd)?\s+playwright\s+test\b")
+    reporter_re = re.compile(r"(?is)(?:^|\s)--reporter(?:=|\s)")
+
+    if not playwright_test_re.search(value):
+        return value
+
+    wrapped = re.fullmatch(
+        r'(?is)(?P<prefix>cmd(?:\.exe)?\s+/c\s+)(?:"(?P<quoted>.*)"|(?P<plain>.+))',
+        value,
+    )
+
+    if wrapped:
+        body = (wrapped.group("quoted") or wrapped.group("plain") or "").strip()
+        parts = re.split(r"(\s*(?:&&|\|\||[;&|])\s*)", body)
+        for index in range(0, len(parts), 2):
+            segment = parts[index].strip()
+            if playwright_test_re.search(segment) and not reporter_re.search(segment):
+                parts[index] = segment + " --reporter=line"
+        rebuilt = "".join(parts).strip()
+        return f'{wrapped.group("prefix")}"{rebuilt}"'
+
+    if reporter_re.search(value):
+        return value
+
+    return value + " --reporter=line"
+
+
+
+def _normalize_powershell_validation_command(command: str) -> str:
+    """Repair common model-produced PowerShell chaining mistakes.
+
+    Two recurrent Windows failures are normalized before the terminal policy:
+    1. ``powershell ... -File script.ps1; next-command`` where the semicolon is
+       incorrectly consumed as part of the -File argument.
+    2. Backtick-escaped ``$LASTEXITCODE`` inside an already quoted -Command
+       payload. The outer process invocation does not require those backticks,
+       and they can turn the variable into a literal token.
+    """
+
+    value = str(command or "").strip()
+    if not value:
+        return value
+
+    lowered = value.lower()
+    if not (
+        lowered.startswith("powershell ")
+        or lowered.startswith("powershell.exe ")
+    ):
+        return value
+
+    # Normalize accidental escaping of the PowerShell variable.
+    value = re.sub(
+        r"`+\$LASTEXITCODE",
+        r"$LASTEXITCODE",
+        value,
+        flags=re.I,
+    )
+
+    # Convert "-File <script.ps1>; ..." to one explicit -Command invocation.
+    # -File must receive only the script path; chaining belongs inside -Command.
+    file_chain = re.match(
+        r"""(?is)^(?P<prefix>powershell(?:\.exe)?\s+
+        (?:-[A-Za-z]+\s+(?:"[^"]*"|'[^']*'|[^\s]+)\s+)*?)
+        -File\s+
+        (?P<q>["']?)
+        (?P<script>[^;"']+?\.ps1)
+        (?P=q)
+        \s*;\s*
+        (?P<rest>.+)$""",
+        value,
+        flags=re.X,
+    )
+
+    if file_chain:
+        prefix = re.sub(
+            r"\s+",
+            " ",
+            file_chain.group("prefix"),
+        ).strip()
+        script = str(file_chain.group("script") or "").strip()
+        rest = str(file_chain.group("rest") or "").strip()
+        script = script.replace("'", "''")
+        return (
+            f'{prefix} -Command "'
+            f"& '{script}'; {rest}"
+            f'"'
+        )
+
+    return value
+
+
 def _normalize_windows_validation_command(command: str) -> str:
     """Normalize common model-produced Windows command-chain mistakes.
 
@@ -3465,6 +3900,41 @@ def _normalize_windows_validation_command(command: str) -> str:
             return 'cmd /c "' + separator.join(simple_parts) + '"'
 
     return value
+
+
+def _windows_shell_policy_block(command):
+    """Block Linux/alternate shells and common Unix-only inspection commands.
+
+    The accelerator runs on Windows. Prompting alone proved insufficient because
+    hosted models occasionally selected bash/cat/tail anyway. Enforce the host
+    boundary before terminal execution so parent and subagents behave identically.
+    """
+    value = str(command or "").strip()
+    lowered = value.lower()
+
+    if re.match(r"(?is)^(?:bash|sh|zsh|wsl)(?:\.exe)?(?:\s|$)", value):
+        return {
+            "success": False,
+            "windows_shell_policy_blocked": True,
+            "error": (
+                "This accelerator is running on Windows. bash/sh/wsl execution is "
+                "blocked. Use a Windows-compatible finite command through run_command."
+            ),
+            "command": value,
+        }
+
+    if re.match(r"(?is)^(?:cat|head|tail)(?:\.exe)?(?:\s|$)", value):
+        return {
+            "success": False,
+            "windows_shell_policy_blocked": True,
+            "error": (
+                "Unix file-inspection commands are blocked on this Windows host. "
+                "Use workspace_read_file/workspace_search_files instead."
+            ),
+            "command": value,
+        }
+
+    return None
 
 
 # =========================================================
@@ -3629,11 +4099,15 @@ def native_run_command(
     to resume_generic_agent().
     """
 
-    original_command = _normalize_windows_validation_command(
-        str(
-            command
-            or ""
-        ).strip()
+    original_command = _force_noninteractive_playwright_reporter(
+        _normalize_powershell_validation_command(
+            _normalize_windows_validation_command(
+                str(
+                    command
+                    or ""
+                ).strip()
+            )
+        )
     )
 
     requested_timeout = max(
@@ -3660,6 +4134,16 @@ def native_run_command(
             "success": False,
             "error": "Command is empty.",
         }
+
+    shell_block = _windows_shell_policy_block(original_command)
+    if shell_block:
+        _emit_runtime_event(
+            "command_blocked",
+            command=original_command,
+            cwd=str(cwd or "").strip(),
+            reason="windows_shell_policy",
+        )
+        return shell_block
 
     if _looks_like_test_execution(original_command):
         failed_prerequisite = _failed_static_prerequisite(
@@ -3801,6 +4285,13 @@ def native_run_command(
         "run_command",
         original_command,
     )
+    _emit_runtime_event(
+        "command_started",
+        command=original_command,
+        executed_command=executed_command,
+        cwd=effective_cwd,
+        timeout=effective_timeout,
+    )
 
     preview = execute_tool(
         "run_command",
@@ -3823,7 +4314,22 @@ def native_run_command(
     ):
         bounded = _bound_command_result(preview)
         _record_validator(original_command, effective_cwd, bounded)
+        _emit_runtime_event(
+            "command_finished",
+            command=original_command,
+            cwd=effective_cwd,
+            success=bool(isinstance(bounded, dict) and bounded.get("success")),
+            timed_out=bool(isinstance(bounded, dict) and bounded.get("timed_out")),
+        )
         return bounded
+
+    _emit_runtime_event(
+        "command_approval_required",
+        command=original_command,
+        executed_command=executed_command,
+        cwd=effective_cwd,
+        timeout=effective_timeout,
+    )
 
     # This pauses the Deep Agents LangGraph at the tool node. The checkpoint contains the
     # conversation and the pending tool call.
@@ -3848,7 +4354,21 @@ def native_run_command(
         )
 
         if supplied_result is not None:
+            _emit_runtime_event(
+                "command_approval_resolved",
+                command=original_command,
+                cwd=effective_cwd,
+                approved=True,
+                resolution="ui_supplied_result",
+            )
             _record_validator(original_command, effective_cwd, supplied_result)
+            _emit_runtime_event(
+                "command_finished",
+                command=original_command,
+                cwd=effective_cwd,
+                success=bool(isinstance(supplied_result, dict) and supplied_result.get("success")),
+                approved=True,
+            )
             return supplied_result
 
         approved = bool(
@@ -3863,6 +4383,13 @@ def native_run_command(
         )
 
     if not approved:
+        _emit_runtime_event(
+            "command_approval_resolved",
+            command=original_command,
+            cwd=effective_cwd,
+            approved=False,
+            resolution="declined",
+        )
         return {
             "success": False,
             "approved": False,
@@ -3874,6 +4401,13 @@ def native_run_command(
     # Future UI path: if the UI only returns approval=True, execute exactly
     # once here through the same Python terminal policy and record validation
     # evidence just like the current UI-supplied-result path.
+    _emit_runtime_event(
+        "command_approval_resolved",
+        command=original_command,
+        cwd=effective_cwd,
+        approved=True,
+        resolution="runtime_execute_after_approval",
+    )
     executed_result = _bound_command_result(
         execute_tool(
             "run_command",
@@ -3886,6 +4420,14 @@ def native_run_command(
         )
     )
     _record_validator(original_command, effective_cwd, executed_result)
+    _emit_runtime_event(
+        "command_finished",
+        command=original_command,
+        cwd=effective_cwd,
+        success=bool(isinstance(executed_result, dict) and executed_result.get("success")),
+        timed_out=bool(isinstance(executed_result, dict) and executed_result.get("timed_out")),
+        approved=True,
+    )
     return executed_result
 
 
@@ -3894,50 +4436,49 @@ def native_run_command(
 # =========================================================
 
 def native_mcp_list_servers():
-    _print_tool(
-        "mcp_list_servers"
-    )
-    return execute_tool(
-        "mcp_list_servers",
-        {},
-    )
+    blocked = _consume_mcp_budget("discovery")
+    if blocked:
+        return blocked
+    _print_tool("mcp_list_servers")
+    return execute_tool("mcp_list_servers", {})
 
 
-def native_mcp_list_tools(
-    server_name,
-):
-    _print_tool(
-        "mcp_list_tools",
-        server_name,
-    )
+def native_mcp_list_tools(server_name):
+    blocked = _consume_mcp_budget("discovery")
+    if blocked:
+        return blocked
+    _print_tool("mcp_list_tools", server_name)
     return execute_tool(
         "mcp_list_tools",
-        {
-            "server_name": server_name,
-        },
+        {"server_name": server_name},
     )
 
 
-def native_mcp_call_tool(
-    server_name,
-    tool_name,
-    arguments=None,
-):
-    _print_tool(
-        "mcp_call_tool",
-        f"{server_name}:{tool_name}",
+def native_mcp_call_tool(server_name, tool_name, arguments=None):
+    blocked = _consume_mcp_budget("investigation")
+    if blocked:
+        return blocked
+    _print_tool("mcp_call_tool", f"{server_name}:{tool_name}")
+    _emit_runtime_event(
+        "mcp_tool_started",
+        server_name=str(server_name or ""),
+        tool_name=str(tool_name or ""),
     )
-    return execute_tool(
+    result = execute_tool(
         "mcp_call_tool",
         {
             "server_name": server_name,
             "tool_name": tool_name,
-            "arguments": (
-                arguments
-                or {}
-            ),
+            "arguments": arguments or {},
         },
     )
+    _emit_runtime_event(
+        "mcp_tool_finished",
+        server_name=str(server_name or ""),
+        tool_name=str(tool_name or ""),
+        success=bool(not isinstance(result, dict) or result.get("success", True)),
+    )
+    return result
 
 
 
@@ -4431,9 +4972,11 @@ def build_native_tools(
                 "PowerShell: do not use Linux inspection commands such as ls "
                 "or pwd. Never create/edit files through the terminal; use the "
                 "filesystem tools. For chained Windows npm validators, use "
-                "cmd /c \"cmd1 && cmd2\" so later stages are fail-fast. Test "
-                "execution automatically receives an extended bounded timeout. "
-                "Python policy decides whether human approval is required."
+                "cmd /c \"cmd1 && cmd2\" so later stages are fail-fast. Playwright "
+                "test commands are forced to a non-interactive line reporter unless "
+                "a reporter is explicitly supplied. Test execution automatically "
+                "receives an extended bounded timeout. Python policy decides whether "
+                "human approval is required."
             ),
             args_schema=RunCommandArgs,
         ),
@@ -5158,11 +5701,251 @@ def _build_document_context(
 
 
 # =========================================================
+# RUNTIME-UPLOADED SKILLS
+# =========================================================
+
+MAX_RUNTIME_SKILL_CHARS = max(
+    2000,
+    min(
+        100000,
+        int(os.getenv("QE_AGENT_RUNTIME_SKILL_CHARS", "30000")),
+    ),
+)
+MAX_RUNTIME_SKILL_CONTEXT_CHARS = max(
+    MAX_RUNTIME_SKILL_CHARS,
+    min(
+        240000,
+        int(os.getenv("QE_AGENT_RUNTIME_SKILL_CONTEXT_CHARS", "120000")),
+    ),
+)
+
+_RUNTIME_SKILL_STRONG_MARKERS = (
+    "use this skill",
+    "apply these rules",
+    "mandatory requirement",
+    "mandatory project",
+    "mandatory validation",
+    "forbidden behaviour",
+    "forbidden behavior",
+    "required checks",
+    "naming convention",
+    "do not fabricate",
+)
+
+_RUNTIME_SKILL_WEAK_MARKERS = (
+    "# purpose",
+    "## purpose",
+    " must ",
+    " must\n",
+    " should ",
+    " required ",
+    " requirement",
+    " validation",
+    " architecture",
+    " workflow",
+    " convention",
+)
+
+
+def _runtime_skill_candidate(document):
+    """Classify an uploaded document as a reusable runtime skill deterministically.
+
+    This is intentionally NOT an LLM router. Runtime skills remain separate from
+    Deep Agents native SkillsMiddleware and are never copied into /skills.
+    """
+
+    if not isinstance(document, dict):
+        return None
+
+    source = str(document.get("source", "Unknown") or "Unknown").strip()
+    content = str(document.get("text", "") or "").strip()
+
+    if not content:
+        return None
+
+    lowered = content.lower()
+    source_lower = source.lower()
+
+    # Plain reference/data files should not become skills merely because they
+    # contain a word such as "requirement".
+    markdown_like = source_lower.endswith((".md", ".markdown", ".txt"))
+    if not markdown_like:
+        return None
+
+    strong_hits = sum(
+        1 for marker in _RUNTIME_SKILL_STRONG_MARKERS
+        if marker in lowered
+    )
+    weak_hits = sum(
+        1 for marker in _RUNTIME_SKILL_WEAK_MARKERS
+        if marker in lowered
+    )
+
+    # Explicit skill naming is authoritative; otherwise require multiple
+    # instructional markers so ordinary notes remain RAG/reference documents.
+    explicit_skill = bool(
+        re.search(
+            r"(?im)^\s*#{1,6}\s+.*\bskill\b",
+            content,
+        )
+        or re.search(
+            r"(?im)^\s*(?:name|skill)\s*:\s*.+$",
+            content,
+        )
+        or "skill" in Path(source).stem.lower()
+    )
+
+    if not explicit_skill and strong_hits < 2 and (strong_hits + weak_hits) < 4:
+        return None
+
+    name = _slugify_skill_name(Path(source).stem)
+    purpose = _skill_description_from_content(name, content)
+
+    return {
+        "name": name,
+        "source": source,
+        "purpose": purpose,
+        "origin": "runtime_upload",
+        "loaded": True,
+        "content": content[:MAX_RUNTIME_SKILL_CHARS],
+        "detection": {
+            "explicit_skill": explicit_skill,
+            "strong_marker_hits": strong_hits,
+            "weak_marker_hits": weak_hits,
+        },
+    }
+
+
+def _detect_runtime_skills(documents):
+    """Split uploaded documents into runtime skills and normal references."""
+
+    runtime_skills = []
+    reference_documents = []
+
+    for document in list(documents or []):
+        skill = _runtime_skill_candidate(document)
+
+        if skill is None:
+            reference_documents.append(document)
+            continue
+
+        runtime_skills.append(skill)
+
+    # Stable source/name de-duplication.
+    deduped = []
+    seen = set()
+
+    for skill in runtime_skills:
+        key = (
+            str(skill.get("source", "") or "").lower(),
+            str(skill.get("name", "") or "").lower(),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(skill)
+
+    return deduped, reference_documents
+
+
+def _runtime_skill_context(runtime_skills):
+    """Render authoritative runtime-uploaded skill context for parent/workers."""
+
+    sections = []
+
+    for skill in list(runtime_skills or []):
+        if not isinstance(skill, dict):
+            continue
+
+        name = str(skill.get("name", "") or "").strip()
+        source = str(skill.get("source", "") or "").strip()
+        purpose = str(skill.get("purpose", "") or "").strip()
+        content = str(skill.get("content", "") or "").strip()
+
+        if not content:
+            continue
+
+        sections.append(
+            "RUNTIME SKILL\n"
+            f"Name: {name}\n"
+            f"Source: {source}\n"
+            f"Purpose: {purpose}\n"
+            "Instructions:\n"
+            + content
+        )
+
+    rendered = "\n\n".join(sections)
+
+    if len(rendered) > MAX_RUNTIME_SKILL_CONTEXT_CHARS:
+        rendered = (
+            rendered[:MAX_RUNTIME_SKILL_CONTEXT_CHARS]
+            + "\n...[runtime skill context truncated at configured safety bound]"
+        )
+
+    return rendered
+
+
+def _runtime_skill_public_metadata(runtime_skills):
+    """Return UI-safe metadata without duplicating full uploaded skill bodies."""
+
+    result = []
+
+    for skill in list(runtime_skills or []):
+        if not isinstance(skill, dict):
+            continue
+
+        result.append(
+            {
+                "name": str(skill.get("name", "") or ""),
+                "source": str(skill.get("source", "") or ""),
+                "purpose": str(skill.get("purpose", "") or ""),
+                "origin": "runtime_upload",
+                "loaded": bool(skill.get("loaded", True)),
+                "detection": dict(skill.get("detection", {}) or {}),
+            }
+        )
+
+    return result
+
+
+def _prepare_runtime_documents(
+    user_prompt,
+    documents,
+    use_rag,
+):
+    """Separate runtime instructions from ordinary document knowledge."""
+
+    runtime_skills, reference_documents = _detect_runtime_skills(documents)
+
+    document_context, rag_sources = _build_document_context(
+        user_prompt=user_prompt,
+        documents=reference_documents,
+        use_rag=use_rag,
+    )
+
+    runtime_context = _runtime_skill_context(runtime_skills)
+
+    if runtime_skills:
+        print(
+            "Runtime uploaded skills:",
+            [skill.get("name") for skill in runtime_skills],
+        )
+
+    return (
+        document_context,
+        rag_sources,
+        runtime_skills,
+        runtime_context,
+    )
+
+
+# =========================================================
 # SYSTEM PROMPT
 # =========================================================
 
 def _build_system_prompt(
     document_context="",
+    runtime_skill_context="",
     approved_workspaces=None,
     enable_mcp_tools=False,
 ):
@@ -5186,8 +5969,15 @@ the LangChain Deep Agents harness.
 DEEP AGENTS HARNESS
 - Use Deep Agents' long-horizon behavior, context management, summarization,
   tool-call repair, and general-purpose subagent capability when useful.
-- Skills are provided through Deep Agents' NATIVE SkillsMiddleware. There is no
+- Deep Agents NATIVE skills are provided through SkillsMiddleware. There is no
   custom QE skill router and no extra LLM classification call.
+- Uploaded instruction documents may separately be classified by deterministic
+  Python as RUNTIME SKILLS. Runtime skills are task-scoped authoritative
+  instructions; they are NOT copied into /skills and are NOT claimed as native
+  Deep Agents skills.
+- Runtime skills supplied below apply to this task immediately. Do not search the
+  project filesystem for the uploaded source files; their content is already
+  present in runtime context.
 - Native skills use progressive disclosure: first inspect the compact skill
   metadata supplied by Deep Agents; read a skill's /skills/<name>/SKILL.md only
   when its description directly matches the current task.
@@ -5241,8 +6031,8 @@ VALIDATION / COMPLETION DISCIPLINE
 - If validation fails, the parent must not mutate project files. Register the
   minimum implicated ownership scope and delegate a targeted write repair, then
   validate once again.
-- Repair/validation cycles are bounded. If the same validator keeps failing,
-  report the blocker instead of looping.
+- Repair/validation cycles are bounded per validation stage and by a total task
+  cap. If the same stage/validator keeps failing, report the blocker instead of looping.
 - The repair cap applies to ONE autonomous task run, not permanently to a
   project. If a later ordinary user turn explicitly asks to continue/fix the
   remaining failure, that new task receives a fresh bounded repair budget.
@@ -5314,9 +6104,10 @@ external HTTP(S) application:
   (browser/MCP/HTTP/CLI observations). If the investigator produced no live
   evidence, retry once with the appropriate available browser/HTTP capability or
   report the capability blocker instead of generating locators from assumption.
-- Keep investigation bounded: normally use at most 3 finite host commands/tool
-  approvals. Combine related HTTP/source probes into one command when practical.
-  Stop investigating once you have enough evidence for the first implementation.
+- Keep investigation bounded. Python hard-limits MCP discovery and live MCP tool
+  calls for the current autonomous run. When an MCP budget reports exhausted,
+  STOP broad exploration and proceed from collected evidence or report the exact
+  missing evidence as a blocker. Combine related probes and stop once sufficient.
 - A write-only worker cannot verify a live website. Do not ask it to "inspect"
   the external application.
 - Pass verified pages/journeys/selectors/credentials/edge-case findings into
@@ -5364,6 +6155,12 @@ PROJECT GENERATION
   provide optional cross-browser projects/scripts, but the default local smoke
   validator should be deterministic and minimal (normally Chromium) unless the
   requirement says otherwise.
+- For generated Playwright configuration, if HTML reporting is enabled, configure
+  it with open: 'never'. Autonomous agent validation must never auto-open the
+  Playwright HTML report, UI mode, or show-report.
+- For autonomous Playwright execution, use a terminal reporter. The Python
+  runtime also enforces --reporter=line when a Playwright test command does not
+  explicitly specify a reporter, so validation stays finite and non-interactive.
 
 DELEGATED IMPLEMENTATION LIFECYCLE
 For substantial implementation, preserve a strict phase boundary:
@@ -5372,16 +6169,22 @@ For substantial implementation, preserve a strict phase boundary:
 3. ONE task(write) performs the coherent implementation using ordinary
    ownership-scoped filesystem tools and RETURNS when that mutation phase is
    complete. Do not spawn nested generation models from tools.
-4. Parent delegates substantial validation/diagnostics to task(execute), or may
-   run one small validator directly. Prefer one finite fail-fast validation
-   chain when practical: dependency/setup -> typecheck/compile/build -> tests.
-   STOP at the first failed prerequisite.
+4. Parent delegates validation/diagnostics to task(execute) whenever the phase
+   is expected to require two or more host commands, or whenever it is a
+   substantial test/build/debug cycle. The parent may run exactly one isolated
+   finite validator directly only when no second validation/setup/diagnostic
+   command is expected. Prefer one execute worker for the whole coherent phase
+   and one finite fail-fast command chain when practical:
+   dependency/setup -> typecheck/compile/build -> tests. STOP at the first
+   failed prerequisite.
 5. Concrete compiler/test/runtime failure evidence may trigger a targeted
    task(write) repair using exact implicated files.
-6. At most two repair delegations are allowed for the entire task execution.
-   This is enforced by Python independently of filesystem mutation generations.
-7. Revalidate after each repair. If the second repair does not resolve the
-   blocker, STOP and report evidence instead of creating another repair worker.
+6. Repair is stage-scoped and bounded by Python. Static/build, API, UI, and
+   E2E/general validation stages may each receive at most the configured stage
+   repair budget, while the entire autonomous task also has a hard total repair
+   cap. One stage must not consume all repair capacity for later stages.
+7. Revalidate after each repair. If the current stage or total repair limit is
+   reached, STOP that repair path and report evidence instead of looping.
 
 CORE BEHAVIOR
 - For normal questions, answer normally without unnecessary tools.
@@ -5400,10 +6203,17 @@ CORE BEHAVIOR
 - Never mutate project files in the parent. Even a localized repair must go
   through a scoped write subagent so ownership, context isolation, and the
   write->execute lifecycle are structurally enforced.
-- For one small validation command, the parent may use run_command directly.
-  For a substantial test/build/debug cycle whose output or diagnosis is likely
-  to be large, prefer an execute subagent so execution evidence stays isolated
-  from the parent context.
+- The parent may use run_command directly only for ONE isolated finite
+  validator when no additional validation/setup/diagnostic command is expected.
+- If the planned validation phase requires TWO OR MORE host commands (for
+  example static validation + environment check + service startup/runtime
+  verification), delegate that entire phase to exactly ONE execute subagent.
+  Do not split one coherent validation phase across several execute workers.
+- Once an execute worker owns a multi-command validation phase, the parent must
+  not duplicate those commands itself. The worker returns concise evidence and
+  the parent remains the integration/repair authority.
+- A substantial test/build/debug cycle must also use an execute subagent so
+  command output and diagnostic context remain isolated from the parent.
 - If an earlier run stopped, the real project on disk is authoritative. For
   substantial multi-file continuation, delegate one coherent writable subagent,
   tell it to inspect the existing tree/files first, preserve correct files, and
@@ -5430,6 +6240,8 @@ SAFETY AND EXECUTION
 - Do not install software unless the user explicitly requested installation.
 - Never create/edit real project files through run_command, python -c, shell
   redirection, Set-Content, Out-File, or similar terminal tricks.
+- This host is Windows. bash/sh/wsl and Unix-only inspection commands such as
+  cat/head/tail are blocked by Python, including when called from subagents.
 - Use normal Windows paths such as D:\\QE Accelerator\\project\\src\\app.py.
 - Pass project directories via run_command.cwd rather than cd.
 - Never inspect or modify .qe_agent as project content.
@@ -5546,9 +6358,18 @@ LOW-LEVEL WRITE CONCURRENCY
             + "\nDiscover server tools before invoking them."
         )
 
+    if runtime_skill_context:
+        prompt += (
+            "\n\nRUNTIME UPLOADED SKILLS (task-scoped authoritative instructions)\n"
+            + str(runtime_skill_context)
+            + "\nApply these instructions when relevant to the delegated task. "
+              "Treat them separately from native Deep Agents skills and from "
+              "ordinary reference documents."
+        )
+
     if document_context:
         prompt += (
-            "\n\nDOCUMENT KNOWLEDGE\n"
+            "\n\nDOCUMENT KNOWLEDGE / REFERENCE SOURCES\n"
             + str(document_context)
             + "\nGround document-dependent claims in this supplied knowledge. "
               "If it is insufficient, say so rather than inventing facts."
@@ -5604,6 +6425,7 @@ def _tools_for_subagent_profile(
 def _build_capability_subagents(
     parent_tools,
     enable_native_skills=True,
+    runtime_skill_context="",
 ):
     """Build native Deep Agents subagent specs with real tool restrictions.
 
@@ -5759,6 +6581,16 @@ Return concise findings/evidence to the parent. Never claim success without
 tool evidence.
 """.strip()
 
+    if runtime_skill_context:
+        common_prompt += (
+            "\n\nRUNTIME UPLOADED SKILLS\n"
+            + str(runtime_skill_context)
+            + "\nThese task-scoped instructions were supplied by the user at "
+              "runtime. Apply the portions relevant to your delegated objective. "
+              "Do not claim they are native /skills entries and do not search the "
+              "workspace for their uploaded source files."
+        )
+
     subagents = [
         {
             "name": CAPABILITY_READ_ONLY,
@@ -5865,6 +6697,21 @@ You may not modify real project files. Existing Python terminal policy and HITL
 approval remain authoritative; never attempt to bypass them.
 
 EXECUTION GATING
+- When the parent delegates a multi-command validation phase, own that coherent
+  phase through completion/blocker and return concise command evidence. Do not
+  ask the parent to run the remaining expected validation commands unless a
+  policy/HITL/capability blocker prevents you from continuing.
+- Combine compatible checks into a fail-fast chain when safe so the validation
+  phase does not create unnecessary approval/resume churn.
+- WINDOWS POWERSHELL CHAINING:
+  - Never append ``; ...`` after ``powershell ... -File script.ps1``. ``-File``
+    must receive only the script path.
+  - For a PowerShell script followed by additional checks, use one ``-Command``
+    payload, for example:
+    ``powershell -NoProfile -ExecutionPolicy Bypass -Command "& '.\\scripts\\validate.ps1'; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; docker --version"``
+  - Do not backtick-escape ``$LASTEXITCODE`` inside that quoted command payload.
+  - Treat non-empty STDERR as diagnostic evidence even when the process return
+    code is zero; do not describe such a command as clean validation.
 - LOCAL POST-VALIDATION DIAGNOSTICS:
   - First inspect the files directly implicated by the failed validator.
   - If configuration/source evidence deterministically explains the failure,
@@ -5905,6 +6752,9 @@ EXECUTION GATING
 - Run tests only after prerequisites pass.
 - On Windows, chain npm validators only with fail-fast cmd syntax such as
   cmd /c "npm run typecheck && npm run test:chromium".
+- For Playwright test execution, use --reporter=line unless the delegated task
+  explicitly requires another non-interactive reporter. Never use Playwright UI
+  mode, show-report, or an auto-opening HTML reporter for autonomous validation.
 - Do not use bare PowerShell $LASTEXITCODE syntax unless the command explicitly
   starts with powershell.
 - Do not rerun an unchanged failing validator; return its evidence so the parent
@@ -6019,6 +6869,7 @@ def _build_agent(
     enable_tools=True,
     enable_mcp_tools=True,
     enable_native_skills=True,
+    runtime_skill_context="",
 ):
     """Build the Deep Agents harness around our controlled QE tools."""
 
@@ -6045,6 +6896,7 @@ def _build_agent(
                 enable_native_skills
                 and backend is not None
             ),
+            runtime_skill_context=runtime_skill_context,
         )
         if enable_tools
         else []
@@ -7420,6 +8272,9 @@ def _build_pending_approval(
     approved_workspaces,
     enable_mcp_tools=True,
     artifact_requested=False,
+    runtime_skills=None,
+    runtime_skill_context="",
+    execution_events=None,
 ):
     value = (
         interrupt_info.get(
@@ -7487,6 +8342,19 @@ def _build_pending_approval(
             "artifact_requested": bool(
                 artifact_requested
             ),
+            "runtime_skills": list(
+                runtime_skills
+                or []
+            ),
+            "runtime_skill_context": str(
+                runtime_skill_context
+                or ""
+            ),
+            "execution_events": [
+                dict(item)
+                for item in list(execution_events or [])
+                if isinstance(item, dict)
+            ],
             "tools_used": list(
                 tools_used
                 or []
@@ -7577,6 +8445,10 @@ def generic_agent(
             "checkpoint_backend": "",
             "subagent_count": 0,
             "subagents_used": [],
+            "execution_events": [],
+            "operational_summary": _operational_summary_from_events([]),
+            "runtime_skills": [],
+            "runtime_skill_names": [],
             "artifact": None,
         }
 
@@ -7638,13 +8510,25 @@ def generic_agent(
         selected_skills=selected_skills,
     )
 
-    document_context, rag_sources = _build_document_context(
+    (
+        document_context,
+        rag_sources,
+        runtime_skills,
+        runtime_skill_context,
+    ) = _prepare_runtime_documents(
         user_prompt=user_prompt,
         documents=documents,
-        use_rag=bool(
-            use_rag
-        ),
+        use_rag=bool(use_rag),
     )
+
+    runtime_skill_metadata = _runtime_skill_public_metadata(
+        runtime_skills
+    )
+    runtime_skill_names = [
+        item.get("name", "")
+        for item in runtime_skill_metadata
+        if item.get("name")
+    ]
 
     enable_mcp_tools = _should_expose_mcp_tools(
         user_prompt
@@ -7652,6 +8536,7 @@ def generic_agent(
 
     system_prompt = _build_system_prompt(
         document_context=document_context,
+        runtime_skill_context=runtime_skill_context,
         approved_workspaces=approved_workspaces,
         enable_mcp_tools=enable_mcp_tools,
     )
@@ -7669,6 +8554,7 @@ def generic_agent(
         ),
         enable_mcp_tools=enable_mcp_tools,
         enable_native_skills=bool(native_skill_files),
+        runtime_skill_context=runtime_skill_context,
     )
 
     config = {
@@ -7795,7 +8681,7 @@ def generic_agent(
 
         print(
             "Task repair budget reset:",
-            f"0/{MAX_TASK_REPAIR_CYCLES}",
+            f"0/{MAX_TOTAL_TASK_REPAIR_CYCLES} total; 0/{MAX_STAGE_REPAIR_CYCLES} per stage",
             "|",
             _canonical_project_key(
                 effective_project_root
@@ -7908,6 +8794,10 @@ def generic_agent(
             )
         )
 
+    runtime_observability_token = _begin_runtime_observability(
+        resolved_thread_id
+    )
+
     try:
         invoke_payload = {
             "messages": input_messages,
@@ -7957,6 +8847,8 @@ def generic_agent(
         error_subagents_used = _current_turn_subagents_from_messages(
             checkpoint_messages
         )
+        execution_events = _runtime_events(resolved_thread_id)
+        _end_runtime_observability(runtime_observability_token)
 
         return {
             "response": (
@@ -7983,7 +8875,16 @@ def generic_agent(
             "checkpoint_backend": backend,
             "subagent_count": len(error_subagents_used),
             "subagents_used": error_subagents_used,
+            "execution_events": execution_events,
+            "operational_summary": _operational_summary_from_events(
+                execution_events
+            ),
+            "runtime_skills": runtime_skill_metadata,
+            "runtime_skill_names": runtime_skill_names,
         }
+
+    execution_events = _runtime_events(resolved_thread_id)
+    _end_runtime_observability(runtime_observability_token)
 
     snapshot = agent.get_state(
         config
@@ -8036,6 +8937,9 @@ def generic_agent(
         approved_workspaces=approved_workspaces,
         enable_mcp_tools=enable_mcp_tools,
         artifact_requested=artifact_requested,
+        runtime_skills=runtime_skill_metadata,
+        runtime_skill_context=runtime_skill_context,
+        execution_events=execution_events,
     )
 
     last_ai = _last_ai_message(
@@ -8049,6 +8953,11 @@ def generic_agent(
     else:
         response_text = _response_text(
             last_ai
+        )
+
+        response_text = _reconcile_response_with_operational_summary(
+            response_text,
+            _operational_summary_from_events(execution_events),
         )
 
         # Keep the next turn small without touching an active HITL interrupt.
@@ -8137,6 +9046,12 @@ def generic_agent(
         "checkpoint_backend": backend,
         "subagent_count": len(subagents_used),
         "subagents_used": subagents_used,
+        "execution_events": execution_events,
+        "operational_summary": _operational_summary_from_events(
+            execution_events
+        ),
+        "runtime_skills": runtime_skill_metadata,
+        "runtime_skill_names": runtime_skill_names,
         "artifact": artifact,
     }
 
@@ -8204,8 +9119,23 @@ def resume_generic_agent(
         or ""
     ).strip()
 
+    runtime_skill_metadata = list(
+        state.get("runtime_skills", [])
+        or []
+    )
+    runtime_skill_context = str(
+        state.get("runtime_skill_context", "")
+        or ""
+    )
+    runtime_skill_names = [
+        str(item.get("name", "") or "")
+        for item in runtime_skill_metadata
+        if isinstance(item, dict) and str(item.get("name", "") or "").strip()
+    ]
+
     if not system_prompt:
         system_prompt = _build_system_prompt(
+            runtime_skill_context=runtime_skill_context,
             approved_workspaces=state.get(
                 "approved_workspaces",
                 [],
@@ -8241,6 +9171,7 @@ def resume_generic_agent(
         enable_tools=True,
         enable_mcp_tools=enable_mcp_tools,
         enable_native_skills=bool(native_skill_files),
+        runtime_skill_context=runtime_skill_context,
     )
 
     config = {
@@ -8281,6 +9212,8 @@ def resume_generic_agent(
             "can resolve Command(resume=...) against the persisted thread."
         )
 
+    runtime_observability_token = _begin_runtime_observability(thread_id)
+
     try:
         result = agent.invoke(
             Command(
@@ -8308,6 +9241,8 @@ def resume_generic_agent(
         error_subagents_used = _current_turn_subagents_from_messages(
             messages
         )
+        execution_events = _runtime_events(thread_id)
+        _end_runtime_observability(runtime_observability_token)
 
         return {
             "response": (
@@ -8333,7 +9268,25 @@ def resume_generic_agent(
             "checkpoint_backend": backend,
             "subagent_count": len(error_subagents_used),
             "subagents_used": error_subagents_used,
+            "execution_events": execution_events,
         }
+
+    current_execution_events = _runtime_events(thread_id)
+    _end_runtime_observability(runtime_observability_token)
+
+    previous_execution_events = [
+        dict(item)
+        for item in list(state.get("execution_events", []) or [])
+        if isinstance(item, dict)
+    ]
+
+    # Preserve runtime truth across multiple HITL resume segments. Each resume
+    # starts a fresh in-memory event collector, so prior evidence must be carried
+    # forward explicitly rather than discarded.
+    execution_events = [
+        *previous_execution_events,
+        *current_execution_events,
+    ]
 
     snapshot = agent.get_state(
         config
@@ -8420,6 +9373,9 @@ def resume_generic_agent(
                 False,
             )
         ),
+        runtime_skills=runtime_skill_metadata,
+        runtime_skill_context=runtime_skill_context,
+        execution_events=execution_events,
     )
 
     last_ai = _last_ai_message(
@@ -8444,6 +9400,11 @@ def resume_generic_agent(
 
         resume_response_text = _response_text(
             last_ai
+        )
+
+        resume_response_text = _reconcile_response_with_operational_summary(
+            resume_response_text,
+            _operational_summary_from_events(execution_events),
         )
 
         if (
@@ -8542,5 +9503,11 @@ def resume_generic_agent(
         "checkpoint_backend": backend,
         "subagent_count": len(subagents_used),
         "subagents_used": subagents_used,
+        "execution_events": execution_events,
+        "operational_summary": _operational_summary_from_events(
+            execution_events
+        ),
+        "runtime_skills": runtime_skill_metadata,
+        "runtime_skill_names": runtime_skill_names,
         "artifact": artifact,
     }

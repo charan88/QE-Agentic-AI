@@ -2,6 +2,11 @@ import os
 import shlex
 import shutil
 import subprocess
+import re
+from typing import Iterable
+
+
+TERMINAL_POLICY_VERSION = "v37.6.4.15-playwright-noninteractive-boundary"
 
 from tools.filesystem_tool import (
     PROJECT_ROOT,
@@ -18,16 +23,20 @@ SAFE_COMMAND_PREFIXES = [
     "python --version",
     "python -m py_compile",
     "python -m compileall",
-    "python -m http.server",
     "pytest",
     "node --version",
     "npm --version",
     "npm test",
+    "npm run test",
+    "npm run typecheck",
+    "npm run lint",
+    "npm run build",
     "npx playwright test",
     "curl.exe",
     "git status",
     "git diff",
     "git branch",
+    "git log",
 ]
 
 
@@ -39,14 +48,28 @@ SAFE_COMMAND_PREFIXES = [
 APPROVAL_COMMAND_PREFIXES = [
     "npm install",
     "npm i ",
+    "npm ci",
+    "npm update",
     "npx playwright install",
+    "pnpm install",
+    "pnpm add",
+    "yarn install",
+    "yarn add",
     "pip install",
     "python -m pip install",
+    "py -m pip install",
+    "winget ",
+    "choco ",
+    "scoop ",
     "git add",
     "git commit",
     "git checkout",
     "git switch",
     "git init",
+    "git merge",
+    "git rebase",
+    "git pull",
+    "git push",
 ]
 
 
@@ -62,11 +85,155 @@ BLOCKED_COMMAND_PATTERNS = [
     "diskpart",
     "git reset --hard",
     "git clean -f",
+    "git clean -d",
     "git push --force",
     "git push -f",
     "shutdown",
     "restart-computer",
+    "stop-computer",
+    "remove-item -recurse",
 ]
+
+# File mutation belongs to workspace_* tools.  This second enforcement layer is
+# intentional: Generic Agent wrappers may reject these first, but the terminal
+# tool must remain safe when called by any parent/subagent/future caller.
+TERMINAL_FILE_MUTATION_PATTERNS = [
+    re.compile(r"(?is)(?<![<])>>?\s*['\"]?[A-Za-z0-9_.\\/:-]+"),
+    re.compile(r"(?is)\bset-content\b"),
+    re.compile(r"(?is)\badd-content\b"),
+    re.compile(r"(?is)\bout-file\b"),
+    re.compile(r"(?is)\btee(?:-object)?\b"),
+    re.compile(r"(?is)\bcompress-archive\b"),
+    re.compile(r"(?is)\bshutil\.make_archive\b"),
+    re.compile(r"(?is)\bzipfile\.zipfile\s*\("),
+]
+
+WINDOWS_BLOCKED_SHELL_PREFIXES = (
+    "bash",
+    "bash.exe",
+    "sh",
+    "sh.exe",
+    "zsh",
+    "zsh.exe",
+    "wsl",
+    "wsl.exe",
+)
+
+WINDOWS_UNIX_INSPECTION_PREFIXES = (
+    "cat",
+    "head",
+    "tail",
+    "pwd",
+    "ls",
+)
+
+# Shell metacharacters are not inherently unsafe, but a command that starts
+# with a safe prefix and appends another command must not inherit "safe" status.
+SHELL_CHAIN_RE = re.compile(r"(?<![<])(?:&&|\|\||[;&|])")
+
+
+def _matches_prefix(command: str, prefixes: Iterable[str]) -> bool:
+    value = normalize_command(command)
+    return any(
+        value == prefix.rstrip()
+        or value.startswith(prefix)
+        for prefix in prefixes
+    )
+
+
+def _terminal_file_mutation(command: str) -> bool:
+    value = str(command or "")
+    return any(pattern.search(value) for pattern in TERMINAL_FILE_MUTATION_PATTERNS)
+
+
+def _windows_os_policy_error(command: str):
+    if os.name != "nt":
+        return None
+
+    value = normalize_command(command)
+    first = value.split(maxsplit=1)[0] if value else ""
+
+    if first in WINDOWS_BLOCKED_SHELL_PREFIXES:
+        return (
+            "Unix/WSL shell execution is blocked by the Windows terminal policy. "
+            "Use native Windows commands and workspace_* tools."
+        )
+
+    if first in WINDOWS_UNIX_INSPECTION_PREFIXES:
+        return (
+            "Unix-style filesystem inspection is blocked on Windows. "
+            "Use workspace_tree/workspace_list_directory/workspace_read_file/"
+            "workspace_search_files instead."
+        )
+
+    return None
+
+
+def _strip_cmd_wrapper(command: str):
+    """Return the body of a simple cmd /c wrapper, otherwise None."""
+
+    value = str(command or "").strip()
+    match = re.fullmatch(
+        r'(?is)cmd(?:\.exe)?\s+/c\s+(?:"(?P<quoted>.*)"|(?P<plain>.+))',
+        value,
+    )
+    if not match:
+        return None
+
+    return (match.group("quoted") or match.group("plain") or "").strip()
+
+
+def _split_shell_chain(command: str):
+    """Split a finite cmd-style chain while preserving conservative semantics."""
+
+    value = str(command or "").strip()
+    if not value:
+        return []
+
+    # Generic Agent emits simple fail-fast validator chains.  We deliberately
+    # support only basic separators here; complicated quoting remains
+    # approval-required rather than being guessed safe.
+    parts = [
+        part.strip()
+        for part in re.split(r"\s*(?:&&|\|\||[;&|])\s*", value)
+        if part.strip()
+    ]
+    return parts
+
+
+def _force_noninteractive_playwright_reporter(command: str) -> str:
+    """Force autonomous Playwright tests to return terminal output only.
+
+    If the caller did not explicitly choose a reporter, append
+    ``--reporter=line`` to each Playwright test command. This prevents a
+    generated project's HTML reporter configuration from auto-opening an
+    interactive Playwright report window during Generic Agent validation.
+    """
+
+    value = str(command or "").strip()
+    if not value:
+        return value
+
+    playwright_test_re = re.compile(r"(?is)\bnpx(?:\.cmd)?\s+playwright\s+test\b")
+    reporter_re = re.compile(r"(?is)(?:^|\s)--reporter(?:=|\s)")
+
+    if not playwright_test_re.search(value):
+        return value
+
+    wrapped = _strip_cmd_wrapper(value)
+    if wrapped is not None:
+        parts = re.split(r"(\s*(?:&&|\|\||[;&|])\s*)", wrapped)
+        for index in range(0, len(parts), 2):
+            segment = parts[index].strip()
+            if playwright_test_re.search(segment) and not reporter_re.search(segment):
+                parts[index] = segment + " --reporter=line"
+        rebuilt = "".join(parts).strip()
+        return f'cmd /c "{rebuilt}"'
+
+    if reporter_re.search(value):
+        return value
+
+    return value + " --reporter=line"
 
 
 # =========================================================
@@ -91,39 +258,52 @@ def normalize_command(
 def classify_command(
     command,
 ):
+    """Classify the entire command, including simple chained cmd /c validators."""
 
-    normalized = (
-        normalize_command(
-            command
-        )
-    )
+    normalized = normalize_command(command)
 
-    if any(
-        pattern in normalized
-        for pattern in BLOCKED_COMMAND_PATTERNS
-    ):
-
+    if not normalized:
         return "blocked"
 
-    if any(
-        normalized.startswith(
-            prefix
-        )
-        for prefix in SAFE_COMMAND_PREFIXES
-    ):
+    if any(pattern in normalized for pattern in BLOCKED_COMMAND_PATTERNS):
+        return "blocked"
+
+    if _terminal_file_mutation(command):
+        return "blocked"
+
+    if _windows_os_policy_error(command):
+        return "blocked"
+
+    wrapped = _strip_cmd_wrapper(command)
+
+    if wrapped is not None:
+        parts = _split_shell_chain(wrapped)
+
+        if not parts:
+            return "blocked"
+
+        classifications = [classify_command(part) for part in parts]
+
+        if "blocked" in classifications:
+            return "blocked"
+
+        if "approval_required" in classifications:
+            return "approval_required"
 
         return "safe"
 
-    if any(
-        normalized.startswith(
-            prefix
-        )
-        for prefix
-        in APPROVAL_COMMAND_PREFIXES
-    ):
-
+    # A non-wrapper shell chain must never become safe merely because its first
+    # segment begins with a whitelisted prefix.
+    if SHELL_CHAIN_RE.search(str(command or "")):
         return "approval_required"
 
+    if _matches_prefix(normalized, SAFE_COMMAND_PREFIXES):
+        return "safe"
+
+    if _matches_prefix(normalized, APPROVAL_COMMAND_PREFIXES):
+        return "approval_required"
+
+    # Unknown commands require explicit approval by default.
     return "approval_required"
 
 
@@ -291,6 +471,39 @@ def normalize_output(
 
 
 # =========================================================
+# PROCESS-TREE TERMINATION
+# =========================================================
+
+def _terminate_process_tree(process):
+    """Best-effort termination of a timed-out process and its descendants."""
+
+    if process is None:
+        return
+
+    pid = getattr(process, "pid", None)
+
+    if os.name == "nt" and pid:
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=10,
+                shell=False,
+            )
+            return
+        except Exception:
+            pass
+
+    try:
+        process.kill()
+    except Exception:
+        pass
+
+
+# =========================================================
 # RUN COMMAND
 # cwd may point to any explicitly approved workspace.
 # approved=True must only be supplied after user approval.
@@ -303,6 +516,12 @@ def run_command(
     approved=False,
 ):
 
+    # Keep autonomous Playwright validation non-interactive even when a
+    # generated project's playwright.config.ts selects the HTML reporter.
+    command = _force_noninteractive_playwright_reporter(
+        command
+    )
+
     classification = (
         classify_command(
             command
@@ -314,11 +533,13 @@ def run_command(
         return {
             "success": False,
             "blocked": True,
+            "policy_blocked": True,
             "approval_required": False,
+            "classification": classification,
             "command": command,
             "error": (
-                "Command is blocked by the "
-                "terminal safety policy."
+                _windows_os_policy_error(command)
+                or "Command is blocked by the terminal safety policy."
             ),
         }
 
@@ -331,7 +552,9 @@ def run_command(
         return {
             "success": False,
             "blocked": True,
+            "policy_blocked": False,
             "approval_required": True,
+            "classification": classification,
             "command": command,
             "cwd": cwd,
             "error": (
@@ -410,20 +633,60 @@ def run_command(
         # preserving as much terminal output as possible.
         # -------------------------------------------------
 
-        result = subprocess.run(
+        creationflags = 0
+        if os.name == "nt":
+            creationflags = getattr(
+                subprocess,
+                "CREATE_NEW_PROCESS_GROUP",
+                0,
+            )
+
+        process = subprocess.Popen(
             args,
             cwd=working_directory,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=timeout,
             shell=False,
+            creationflags=creationflags,
         )
+
+        try:
+            stdout, stderr = process.communicate(
+                timeout=timeout
+            )
+        except subprocess.TimeoutExpired as error:
+            _terminate_process_tree(process)
+
+            try:
+                stdout, stderr = process.communicate(
+                    timeout=5
+                )
+            except Exception:
+                stdout = getattr(error, "stdout", "") or ""
+                stderr = getattr(error, "stderr", "") or ""
+
+            return {
+                "success": False,
+                "blocked": False,
+                "approval_required": False,
+                "timed_out": True,
+                "command": command,
+                "cwd": str(working_directory),
+                "resolved_executable": str(args[0]),
+                "stdout": normalize_output(stdout),
+                "stderr": normalize_output(stderr),
+                "error": (
+                    f"Command timed out after {timeout} seconds. "
+                    "The process tree was terminated."
+                ),
+            }
 
         return {
             "success": (
-                result.returncode == 0
+                process.returncode == 0
             ),
             "blocked": False,
             "approval_required": False,
@@ -435,41 +698,13 @@ def run_command(
                 args[0]
             ),
             "return_code": (
-                result.returncode
+                process.returncode
             ),
             "stdout": normalize_output(
-                result.stdout
+                stdout
             ),
             "stderr": normalize_output(
-                result.stderr
-            ),
-        }
-
-    except subprocess.TimeoutExpired as error:
-
-        return {
-            "success": False,
-            "blocked": False,
-            "approval_required": False,
-            "command": command,
-            "cwd": cwd,
-            "stdout": normalize_output(
-                getattr(
-                    error,
-                    "stdout",
-                    "",
-                )
-            ),
-            "stderr": normalize_output(
-                getattr(
-                    error,
-                    "stderr",
-                    "",
-                )
-            ),
-            "error": (
-                f"Command timed out after "
-                f"{timeout} seconds."
+                stderr
             ),
         }
 
