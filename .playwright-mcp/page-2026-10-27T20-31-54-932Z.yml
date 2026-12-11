@@ -1,0 +1,366 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - navigation "Main navigation" [ref=e3]:
+      - link "Gymkee home" [ref=e4] [cursor=pointer]:
+        - /url: /
+        - img "Gymkee" [ref=e5]
+      - list [ref=e6]:
+        - listitem [ref=e7]:
+          - link "Features" [ref=e8] [cursor=pointer]:
+            - /url: /coach/
+        - listitem [ref=e12]:
+          - link "Pricing" [ref=e13] [cursor=pointer]:
+            - /url: /coach/pricing/
+        - listitem [ref=e14]:
+          - link "Content" [ref=e15] [cursor=pointer]:
+            - /url: /blog/
+      - generic [ref=e19]:
+        - button "Change language" [ref=e21] [cursor=pointer]:
+          - generic [ref=e22]: en
+        - link "Log in" [ref=e26] [cursor=pointer]:
+          - /url: https://app.gymkee.com
+        - link "Try Gymkee Free" [ref=e27] [cursor=pointer]:
+          - /url: https://app.gymkee.com/signup
+  - main [ref=e28]:
+    - generic [ref=e29]:
+      - generic [ref=e31]:
+        - generic [ref=e32]:
+          - heading "Interactive Muscle Map" [level=1] [ref=e33]
+          - paragraph [ref=e34]: Choose a body, switch between front and back, then point to a highlighted area. Every muscle opens a practical anatomy guide and the matching exercises from Gymkee’s library.
+        - generic [ref=e35]:
+          - generic [ref=e36]:
+            - term [ref=e37]: "16"
+            - definition [ref=e38]: muscle groups, each with its own anatomy guide
+          - generic [ref=e39]:
+            - term [ref=e40]: 550+
+            - definition [ref=e41]: exercises filmed in 4K, linked to the area they train
+          - generic [ref=e42]:
+            - term [ref=e43]: "2"
+            - definition [ref=e44]: camera angles and 2 models per exercise, male and female
+      - generic [ref=e46]:
+        - generic [ref=e47]:
+          - generic [ref=e48]:
+            - generic [ref=e49]: Body
+            - group "Body" [ref=e50]:
+              - button "Male" [pressed] [ref=e51] [cursor=pointer]
+              - button "Female" [ref=e52] [cursor=pointer]
+          - generic [ref=e53]:
+            - generic [ref=e54]: View
+            - group "View" [ref=e55]:
+              - button "Front" [pressed] [ref=e56] [cursor=pointer]
+              - button "Back" [ref=e57] [cursor=pointer]
+        - generic [ref=e58]:
+          - generic [ref=e59]:
+            - button "Interactive body. Move the pointer over a muscle." [ref=e60]:
+              - generic: Chest
+            - paragraph [ref=e61]: Point to a muscle or choose one below
+          - generic [ref=e62]:
+            - heading "Chest" [level=2] [ref=e64]
+            - paragraph [ref=e65]: "Matching exercises: 60"
+            - link "View anatomy and exercises" [ref=e66] [cursor=pointer]:
+              - /url: /exercises/muscles/chest/
+        - generic [ref=e67]:
+          - heading "Explore by muscle" [level=2] [ref=e69]
+          - generic [ref=e70]:
+            - button "Chest 60 matching exercises" [ref=e71] [cursor=pointer]:
+              - generic [ref=e72]: Chest
+              - generic [ref=e73]: 60 matching exercises
+            - button "Shoulders 110 matching exercises" [ref=e74] [cursor=pointer]:
+              - generic [ref=e75]: Shoulders
+              - generic [ref=e76]: 110 matching exercises
+            - button "Biceps 61 matching exercises" [ref=e77] [cursor=pointer]:
+              - generic [ref=e78]: Biceps
+              - generic [ref=e79]: 61 matching exercises
+            - button "Triceps 74 matching exercises" [ref=e80] [cursor=pointer]:
+              - generic [ref=e81]: Triceps
+              - generic [ref=e82]: 74 matching exercises
+            - button "Forearms 52 matching exercises" [ref=e83] [cursor=pointer]:
+              - generic [ref=e84]: Forearms
+              - generic [ref=e85]: 52 matching exercises
+            - button "Abs 68 matching exercises" [ref=e86] [cursor=pointer]:
+              - generic [ref=e87]: Abs
+              - generic [ref=e88]: 68 matching exercises
+            - button "Obliques 17 matching exercises" [ref=e89] [cursor=pointer]:
+              - generic [ref=e90]: Obliques
+              - generic [ref=e91]: 17 matching exercises
+            - button "Traps 31 matching exercises" [ref=e92] [cursor=pointer]:
+              - generic [ref=e93]: Traps
+              - generic [ref=e94]: 31 matching exercises
+            - button "Lats 37 matching exercises" [ref=e95] [cursor=pointer]:
+              - generic [ref=e96]: Lats
+              - generic [ref=e97]: 37 matching exercises
+            - button "Lower back 10 matching exercises" [ref=e98] [cursor=pointer]:
+              - generic [ref=e99]: Lower back
+              - generic [ref=e100]: 10 matching exercises
+            - button "Glutes 96 matching exercises" [ref=e101] [cursor=pointer]:
+              - generic [ref=e102]: Glutes
+              - generic [ref=e103]: 96 matching exercises
+            - button "Quadriceps 95 matching exercises" [ref=e104] [cursor=pointer]:
+              - generic [ref=e105]: Quadriceps
+              - generic [ref=e106]: 95 matching exercises
+            - button "Hamstrings 83 matching exercises" [ref=e107] [cursor=pointer]:
+              - generic [ref=e108]: Hamstrings
+              - generic [ref=e109]: 83 matching exercises
+            - button "Adductors 2 matching exercises" [ref=e110] [cursor=pointer]:
+              - generic [ref=e111]: Adductors
+              - generic [ref=e112]: 2 matching exercises
+            - button "Abductors Anatomy guide" [ref=e113] [cursor=pointer]:
+              - generic [ref=e114]: Abductors
+              - generic [ref=e115]: Anatomy guide
+            - button "Calves 34 matching exercises" [ref=e116] [cursor=pointer]:
+              - generic [ref=e117]: Calves
+              - generic [ref=e118]: 34 matching exercises
+      - generic [ref=e120]:
+        - heading "Frequently asked questions" [level=2] [ref=e122]
+        - generic [ref=e123]:
+          - group [ref=e124]:
+            - generic "How do I use the interactive muscle map?" [ref=e125] [cursor=pointer]
+          - group [ref=e129]:
+            - generic "Are the highlighted muscles primary or secondary movers?" [ref=e130] [cursor=pointer]
+          - group [ref=e134]:
+            - generic "Can I use these exercises in a client program?" [ref=e135] [cursor=pointer]
+      - generic [ref=e142]:
+        - generic [ref=e143]:
+          - heading "Build your workouts with Gymkee" [level=2] [ref=e144]
+          - paragraph [ref=e145]: Create personalized training programs with Gymkee. Access 550+ exercises in 4K with male and female videos, multiple angles, and step-by-step instructions. Build custom workouts and deliver a professional experience to your clients.
+        - generic [ref=e146]:
+          - link "Try Gymkee Free, No Card Required" [ref=e147] [cursor=pointer]:
+            - /url: https://app.gymkee.com/signup?utm_source=website&utm_medium=exercise-library&utm_campaign=exercise-detail
+          - link "See all features" [ref=e148] [cursor=pointer]:
+            - /url: /coach/
+  - contentinfo [ref=e149]:
+    - generic [ref=e150]:
+      - generic [ref=e151]:
+        - link "Gymkee home" [ref=e152] [cursor=pointer]:
+          - /url: /
+          - img "Gymkee" [ref=e153]
+        - paragraph [ref=e155]: Gymkee helps personal trainers build a professional coaching business with training programs, nutrition plans and client management.
+      - generic [ref=e156]:
+        - generic [ref=e157]:
+          - heading "Features" [level=3] [ref=e158]
+          - list [ref=e159]:
+            - listitem [ref=e160]:
+              - link "Dwayne AI" [ref=e161] [cursor=pointer]:
+                - /url: /coach/dwayne-ai/
+            - listitem [ref=e162]:
+              - link "Programs & Workouts" [ref=e163] [cursor=pointer]:
+                - /url: /coach/fitness/workout-builder/
+            - listitem [ref=e164]:
+              - link "Exercise Library" [ref=e165] [cursor=pointer]:
+                - /url: /coach/fitness/exercise-library/
+            - listitem [ref=e166]:
+              - link "Meal Plans" [ref=e167] [cursor=pointer]:
+                - /url: /coach/nutrition/meal-plans/
+            - listitem [ref=e168]:
+              - link "Recipe Library" [ref=e169] [cursor=pointer]:
+                - /url: /coach/nutrition/recipe-library/
+            - listitem [ref=e170]:
+              - link "Client Tracking" [ref=e171] [cursor=pointer]:
+                - /url: /coach/client-management/client-tracking/
+            - listitem [ref=e172]:
+              - link "Assessments" [ref=e173] [cursor=pointer]:
+                - /url: /coach/client-management/assessments/
+            - listitem [ref=e174]:
+              - link "Habit Tracking" [ref=e175] [cursor=pointer]:
+                - /url: /coach/client-management/habit-tracking/
+            - listitem [ref=e176]:
+              - link "On-demand Programs" [ref=e177] [cursor=pointer]:
+                - /url: /coach/on-demand/training-programs/
+            - listitem [ref=e178]:
+              - link "Gymkee Pay" [ref=e179] [cursor=pointer]:
+                - /url: /coach/payments/subscriptions/
+            - listitem [ref=e180]:
+              - link "Custom Branding" [ref=e181] [cursor=pointer]:
+                - /url: /coach/branding/custom-branding/
+            - listitem [ref=e182]:
+              - link "White-label App" [ref=e183] [cursor=pointer]:
+                - /url: /coach/branding/white-label-app/
+            - listitem [ref=e184]:
+              - link "Client Mobile App" [ref=e185] [cursor=pointer]:
+                - /url: /coach/client-mobile-app/
+        - generic [ref=e186]:
+          - heading "Content" [level=3] [ref=e187]
+          - list [ref=e188]:
+            - listitem [ref=e189]:
+              - link "Reviews" [ref=e190] [cursor=pointer]:
+                - /url: /reviews/
+            - listitem [ref=e191]:
+              - link "Exercise Library" [ref=e192] [cursor=pointer]:
+                - /url: /exercises/
+            - listitem [ref=e193]:
+              - link "Interactive Muscle Map" [ref=e194] [cursor=pointer]:
+                - /url: /exercises/muscle-map/
+            - listitem [ref=e195]:
+              - link "Fitness Glossary" [ref=e196] [cursor=pointer]:
+                - /url: /glossary/
+            - listitem [ref=e197]:
+              - link "Free Calculators" [ref=e198] [cursor=pointer]:
+                - /url: /tools/
+            - listitem [ref=e199]:
+              - link "Blog" [ref=e200] [cursor=pointer]:
+                - /url: /blog/
+            - listitem [ref=e201]:
+              - link "YouTube Videos" [ref=e202] [cursor=pointer]:
+                - /url: /coach/youtube/
+            - listitem [ref=e203]:
+              - link "Podcast" [ref=e204] [cursor=pointer]:
+                - /url: /coach/podcast/
+            - listitem [ref=e205]:
+              - link "Free Courses" [ref=e206] [cursor=pointer]:
+                - /url: /coach/free-personal-trainer-courses/
+            - listitem [ref=e207]:
+              - link "Webinars" [ref=e208] [cursor=pointer]:
+                - /url: /coach/webinar/
+        - generic [ref=e209]:
+          - heading "Product" [level=3] [ref=e210]
+          - list [ref=e211]:
+            - listitem [ref=e212]:
+              - link "All Features" [ref=e213] [cursor=pointer]:
+                - /url: /coach/
+            - listitem [ref=e214]:
+              - link "Pricing" [ref=e215] [cursor=pointer]:
+                - /url: /coach/pricing/
+            - listitem [ref=e216]:
+              - link "Compare" [ref=e217] [cursor=pointer]:
+                - /url: /compare/
+            - listitem [ref=e218]:
+              - link "Switch to Gymkee" [ref=e219] [cursor=pointer]:
+                - /url: /switch/
+            - listitem [ref=e220]:
+              - link "Getting Started" [ref=e221] [cursor=pointer]:
+                - /url: /getting-started/
+            - listitem [ref=e222]:
+              - link "Changelog" [ref=e223] [cursor=pointer]:
+                - /url: /changelog/
+            - listitem [ref=e224]:
+              - link "Coach Login" [ref=e225] [cursor=pointer]:
+                - /url: https://app.gymkee.com
+            - listitem [ref=e226]:
+              - link "Gymkee for Mac" [ref=e227] [cursor=pointer]:
+                - /url: /desktop/
+            - listitem [ref=e228]:
+              - link "FAQ" [ref=e229] [cursor=pointer]:
+                - /url: /faq/
+            - listitem [ref=e230]:
+              - link "Help Center" [ref=e231] [cursor=pointer]:
+                - /url: /help/
+        - generic [ref=e232]:
+          - heading "Company" [level=3] [ref=e233]
+          - list [ref=e234]:
+            - listitem [ref=e235]:
+              - link "About Gymkee" [ref=e236] [cursor=pointer]:
+                - /url: /about/
+            - listitem [ref=e237]:
+              - link "Partners" [ref=e238] [cursor=pointer]:
+                - /url: /partners/
+            - listitem [ref=e239]:
+              - link "Trust & Security" [ref=e240] [cursor=pointer]:
+                - /url: /trust/
+            - listitem [ref=e241]:
+              - link "Affiliate Program" [ref=e242] [cursor=pointer]:
+                - /url: /coach/affiliate/
+            - listitem [ref=e243]:
+              - link "Contact" [ref=e244] [cursor=pointer]:
+                - /url: mailto:support@gymkee.com
+        - generic [ref=e245]:
+          - heading "Compare" [level=3] [ref=e246]
+          - list [ref=e247]:
+            - listitem [ref=e248]:
+              - link "Gymkee vs Trainerize" [ref=e249] [cursor=pointer]:
+                - /url: /compare/trainerize/
+            - listitem [ref=e250]:
+              - link "Gymkee vs TrueCoach" [ref=e251] [cursor=pointer]:
+                - /url: /compare/truecoach/
+            - listitem [ref=e252]:
+              - link "Gymkee vs My PT Hub" [ref=e253] [cursor=pointer]:
+                - /url: /compare/mypthub/
+            - listitem [ref=e254]:
+              - link "Gymkee vs Everfit" [ref=e255] [cursor=pointer]:
+                - /url: /compare/everfit/
+            - listitem [ref=e256]:
+              - link "Gymkee vs PT Distinction" [ref=e257] [cursor=pointer]:
+                - /url: /compare/ptdistinction/
+            - listitem [ref=e258]:
+              - link "Gymkee vs Hexfit" [ref=e259] [cursor=pointer]:
+                - /url: /compare/hexfit/
+        - generic [ref=e260]:
+          - heading "Solutions" [level=3] [ref=e261]
+          - list [ref=e262]:
+            - listitem [ref=e263]:
+              - link "Hyrox coaching software" [ref=e264] [cursor=pointer]:
+                - /url: /hyrox-coaching-software/
+            - listitem [ref=e265]:
+              - link "Crossfit coaching software" [ref=e266] [cursor=pointer]:
+                - /url: /crossfit-coaching-software/
+            - listitem [ref=e267]:
+              - link "Group fitness coaching software" [ref=e268] [cursor=pointer]:
+                - /url: /group-fitness-coaching-software/
+            - listitem [ref=e269]:
+              - link "Strength coach software" [ref=e270] [cursor=pointer]:
+                - /url: /strength-coach-software/
+            - listitem [ref=e271]:
+              - link "Personal trainer software" [ref=e272] [cursor=pointer]:
+                - /url: /personal-trainer-software/
+            - listitem [ref=e273]:
+              - link "Personal trainer app" [ref=e274] [cursor=pointer]:
+                - /url: /personal-trainer-app/
+            - listitem [ref=e275]:
+              - link "Software for personal trainers" [ref=e276] [cursor=pointer]:
+                - /url: /software-for-personal-trainers/
+            - listitem [ref=e277]:
+              - link "App for personal trainers" [ref=e278] [cursor=pointer]:
+                - /url: /app-for-personal-trainers/
+            - listitem [ref=e279]:
+              - link "Online personal training software" [ref=e280] [cursor=pointer]:
+                - /url: /online-personal-training-software/
+            - listitem [ref=e281]:
+              - link "Nutrition coaching software" [ref=e282] [cursor=pointer]:
+                - /url: /nutrition-coaching-software/
+            - listitem [ref=e283]:
+              - link "In person personal training software" [ref=e284] [cursor=pointer]:
+                - /url: /in-person-personal-training-software/
+            - listitem [ref=e285]:
+              - link "Workout programming software" [ref=e286] [cursor=pointer]:
+                - /url: /workout-programming-software/
+            - listitem [ref=e287]:
+              - link "Fitness coaching software" [ref=e288] [cursor=pointer]:
+                - /url: /fitness-coaching-software/
+        - generic [ref=e289]:
+          - heading "Follow us" [level=3] [ref=e290]
+          - list [ref=e291]:
+            - listitem [ref=e292]:
+              - link "Instagram" [ref=e293] [cursor=pointer]:
+                - /url: https://instagram.com/gymkeecoach
+            - listitem [ref=e296]:
+              - link "YouTube" [ref=e297] [cursor=pointer]:
+                - /url: https://youtube.com/@gymkeecoach
+      - generic [ref=e300]:
+        - paragraph [ref=e301]: © 2026 Gymkee. All rights reserved.
+        - list [ref=e302]:
+          - listitem [ref=e303]:
+            - link "Privacy Policy" [ref=e304] [cursor=pointer]:
+              - /url: /privacy/
+          - listitem [ref=e305]:
+            - link "Terms of Service" [ref=e306] [cursor=pointer]:
+              - /url: /terms/
+          - listitem [ref=e307]:
+            - link "Cookie Policy" [ref=e308] [cursor=pointer]:
+              - /url: /cookies/
+          - listitem [ref=e309]:
+            - link "Legal Notice" [ref=e310] [cursor=pointer]:
+              - /url: /legal/
+          - listitem [ref=e311]:
+            - button "Manage cookies" [ref=e312] [cursor=pointer]
+  - generic [aria-hidden]:
+    - button
+  - region "We use cookies" [ref=e313]:
+    - generic [ref=e317]:
+      - heading "We use cookies" [level=3] [ref=e318]
+      - paragraph [ref=e319]: We use cookies to analyze traffic and improve your experience. No non-essential cookies are placed without your consent.
+      - paragraph [ref=e320]: 0 kcal. Diet-friendly cookies.
+      - generic [ref=e321]:
+        - button "Decline all" [ref=e322] [cursor=pointer]
+        - button "Customize" [ref=e323] [cursor=pointer]
+        - button "Accept all" [ref=e324] [cursor=pointer]
+      - link "Cookie policy" [ref=e325] [cursor=pointer]:
+        - /url: /cookies/

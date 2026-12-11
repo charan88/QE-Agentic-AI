@@ -1,0 +1,48 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e3]:
+    - navigation "Desktop navigation" [ref=e5]:
+      - link [ref=e6] [cursor=pointer]:
+        - /url: /
+        - img "MuscleWiki" [ref=e7]
+      - generic [ref=e15]:
+        - link "Generator" [ref=e16] [cursor=pointer]:
+          - /url: /generator
+        - link "Search" [ref=e17] [cursor=pointer]:
+          - /url: /exercises
+        - link "Login" [ref=e18] [cursor=pointer]:
+          - /url: /auth/signin
+    - main [ref=e20]:
+      - heading "MuscleWiki - Free Exercise Library | Interactive Muscle Map" [level=1] [ref=e21]
+  - contentinfo [ref=e35]:
+    - generic [ref=e36]:
+      - generic [ref=e37]:
+        - paragraph [ref=e38]: © 2026 MuscleWiki SEZC Some rights reserved.
+        - navigation "Footer" [ref=e39]:
+          - link "Terms" [ref=e40] [cursor=pointer]:
+            - /url: /terms
+          - link "| Privacy Policy" [ref=e41] [cursor=pointer]:
+            - /url: /privacy-policy
+            - generic [ref=e42]: "|"
+            - text: Privacy Policy
+          - link "| API" [ref=e43] [cursor=pointer]:
+            - /url: https://api.musclewiki.com
+            - generic [ref=e44]: "|"
+            - text: API
+          - link "| About" [ref=e45] [cursor=pointer]:
+            - /url: /about
+            - generic [ref=e46]: "|"
+            - text: About
+      - generic [ref=e47]:
+        - link "App Store" [ref=e48] [cursor=pointer]:
+          - /url: https://apps.apple.com/us/app/musclewiki-fitness/id1096827640
+        - link "Google Play" [ref=e76] [cursor=pointer]:
+          - /url: https://play.google.com/store/apps/details?id=com.musclewiki.macro&hl=en&gl=US
+      - generic [ref=e95]:
+        - link "YouTube" [ref=e96] [cursor=pointer]:
+          - /url: https://www.youtube.com/@musclewiki
+        - link "Instagram" [ref=e100] [cursor=pointer]:
+          - /url: https://www.instagram.com/musclewiki/
+        - link "Twitter" [ref=e104] [cursor=pointer]:
+          - /url: https://x.com/musclewiki
+        - link "Facebook" [ref=e108] [cursor=pointer]:
+          - /url: https://www.facebook.com/musclewiki

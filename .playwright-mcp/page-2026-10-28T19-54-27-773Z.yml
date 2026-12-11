@@ -1,0 +1,1004 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - link "Skip to content" [ref=e4] [cursor=pointer]:
+      - /url: "#start-of-content"
+    - banner [ref=e9]:
+      - heading "Navigation Menu" [level=2] [ref=e10]
+      - generic [ref=e11]:
+        - link "Homepage" [ref=e14] [cursor=pointer]:
+          - /url: /
+        - generic [ref=e17]:
+          - navigation "Global" [ref=e18]:
+            - list [ref=e19]:
+              - listitem [ref=e20]:
+                - button "Products" [ref=e22] [cursor=pointer]
+              - listitem [ref=e25]:
+                - button "Developers" [ref=e27] [cursor=pointer]
+              - listitem [ref=e30]:
+                - button "Businesses" [ref=e32] [cursor=pointer]
+              - listitem [ref=e35]:
+                - button "Resources" [ref=e37] [cursor=pointer]
+              - listitem [ref=e40]:
+                - link "Pricing" [ref=e41] [cursor=pointer]:
+                  - /url: https://github.com/pricing
+          - generic [ref=e42]:
+            - button "Search or jump to, type / to search" [ref=e44] [cursor=pointer]:
+              - generic [ref=e47]:
+                - generic [ref=e48]: Search
+                - generic [aria-hidden] [ref=e49]: /
+            - generic [ref=e50]:
+              - link "Sign in" [ref=e52] [cursor=pointer]:
+                - /url: /login?return_to=https%3A%2F%2Fgithub.com%2Fmicrosoft%2Fplaywright-mcp
+              - link "Sign up" [ref=e55] [cursor=pointer]:
+                - /url: /signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E&source=header-repo&source_repo=microsoft%2Fplaywright-mcp
+              - button "Appearance settings" [ref=e58] [cursor=pointer]
+  - main [ref=e65]:
+    - generic "Global navigation menu" [ref=e68]:
+      - navigation "Breadcrumbs" [ref=e71]:
+        - list [ref=e72]:
+          - listitem [ref=e73]:
+            - link "microsoft" [ref=e74] [cursor=pointer]:
+              - /url: /microsoft
+          - listitem [ref=e76]:
+            - link "playwright-mcp" [ref=e77] [cursor=pointer]:
+              - /url: /microsoft/playwright-mcp
+      - heading "Repository navigation" [level=2] [ref=e80]
+      - navigation "Repository" [ref=e81]:
+        - list [ref=e82]:
+          - listitem [ref=e83]:
+            - link "Code" [ref=e84] [cursor=pointer]:
+              - /url: /microsoft/playwright-mcp
+          - listitem [ref=e89]:
+            - link "Issues (2)" [ref=e90] [cursor=pointer]:
+              - /url: /microsoft/playwright-mcp/issues
+              - generic [ref=e95]: Issues
+              - generic [ref=e96]:
+                - generic [aria-hidden] [ref=e97]: "2"
+                - generic [ref=e98]: (2)
+          - listitem [ref=e99]:
+            - link "Pull requests" [ref=e100] [cursor=pointer]:
+              - /url: /microsoft/playwright-mcp/pulls
+          - listitem [ref=e105]:
+            - link "Actions" [ref=e106] [cursor=pointer]:
+              - /url: /microsoft/playwright-mcp/actions
+          - listitem [ref=e111]:
+            - link "Security and quality" [ref=e112] [cursor=pointer]:
+              - /url: /microsoft/playwright-mcp/security
+          - listitem [ref=e117]:
+            - link "Insights" [ref=e118] [cursor=pointer]:
+              - /url: /microsoft/playwright-mcp/pulse
+    - generic [ref=e135]:
+      - generic [ref=e139]:
+        - generic [ref=e142]:
+          - img "microsoft" [ref=e143]
+          - generic "playwright-mcp" [ref=e144]:
+            - strong [ref=e145]:
+              - link "playwright-mcp" [ref=e146] [cursor=pointer]:
+                - /url: /microsoft/playwright-mcp
+          - generic [ref=e147]: Public
+        - list [ref=e149]:
+          - listitem [ref=e150]:
+            - link "You must be signed in to change notification settings" [ref=e151] [cursor=pointer]:
+              - /url: /login?return_to=%2Fmicrosoft%2Fplaywright-mcp
+              - generic [ref=e152]: Notifications
+          - listitem [ref=e154]:
+            - link "You must be signed in to fork a repository" [ref=e155] [cursor=pointer]:
+              - /url: /login?return_to=%2Fmicrosoft%2Fplaywright-mcp
+              - generic [ref=e157]:
+                - text: Fork
+                - generic [aria-hidden] [ref=e158]: 3.3k
+                - generic [ref=e159]: (3.3k)
+          - listitem [ref=e160]:
+            - link "Star (38.8k)" [ref=e161] [cursor=pointer]:
+              - /url: /login?return_to=%2Fmicrosoft%2Fplaywright-mcp
+              - generic [ref=e163]:
+                - text: Star
+                - generic [aria-hidden] [ref=e164]: 38.8k
+                - generic [ref=e165]: (38.8k)
+      - generic [ref=e166]:
+        - generic [ref=e169]:
+          - generic [ref=e170]:
+            - generic [ref=e171]:
+              - button "main branch" [ref=e173] [cursor=pointer]:
+                - generic [ref=e174]: main
+              - generic [ref=e178]:
+                - link "Branches" [ref=e179] [cursor=pointer]:
+                  - /url: /microsoft/playwright-mcp/branches
+                - link "Tags" [ref=e182] [cursor=pointer]:
+                  - /url: /microsoft/playwright-mcp/tags
+            - generic [ref=e185]:
+              - combobox "Go to file" [ref=e193]
+              - button "Code" [ref=e194] [cursor=pointer]
+          - generic [ref=e197]:
+            - generic [ref=e198]:
+              - generic [ref=e200]:
+                - heading "Latest commit" [level=2] [ref=e201]
+                - generic [ref=e204]:
+                  - heading "History" [level=2] [ref=e205]
+                  - link "600 Commits" [ref=e206] [cursor=pointer]:
+                    - /url: /microsoft/playwright-mcp/commits/main/
+              - heading "Folders and files" [level=2] [ref=e209]
+              - table "Folders and files" [ref=e211]:
+                - rowgroup:
+                  - row "Name Last commit message Last commit date":
+                    - columnheader "Name"
+                    - columnheader "Last commit message"
+                    - columnheader "Last commit date"
+                - rowgroup [ref=e212]:
+                  - row ".azure-pipelines, (Directory)" [ref=e213]:
+                    - cell [ref=e214]:
+                      - link ".azure-pipelines, (Directory)" [ref=e221] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/tree/main/.azure-pipelines
+                        - text: .azure-pipelines
+                    - cell [ref=e222]
+                    - cell [ref=e224]
+                  - row ".claude/skills, (Directory)" [ref=e227]:
+                    - cell [ref=e228]:
+                      - link ".claude/skills, (Directory)" [ref=e235] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/tree/main/.claude/skills
+                        - text: .claude/skills
+                    - cell [ref=e236]
+                    - cell [ref=e238]
+                  - row ".devcontainer, (Directory)" [ref=e241]:
+                    - cell [ref=e242]:
+                      - link ".devcontainer, (Directory)" [ref=e249] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/tree/main/.devcontainer
+                        - text: .devcontainer
+                    - cell [ref=e250]
+                    - cell [ref=e252]
+                  - row ".github, (Directory)" [ref=e255]:
+                    - cell [ref=e256]:
+                      - link ".github, (Directory)" [ref=e263] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/tree/main/.github
+                        - text: .github
+                    - cell [ref=e264]
+                    - cell [ref=e266]
+                  - row "src, (Directory)" [ref=e269]:
+                    - cell [ref=e270]:
+                      - link "src, (Directory)" [ref=e277] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/tree/main/src
+                        - text: src
+                    - cell [ref=e278]
+                    - cell [ref=e280]
+                  - row "tests, (Directory)" [ref=e283]:
+                    - cell [ref=e284]:
+                      - link "tests, (Directory)" [ref=e291] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/tree/main/tests
+                        - text: tests
+                    - cell [ref=e292]
+                    - cell [ref=e294]
+                  - row "utils/docker, (Directory)" [ref=e297]:
+                    - cell [ref=e298]:
+                      - link "utils/docker, (Directory)" [ref=e305] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/tree/main/utils/docker
+                        - text: utils/docker
+                    - cell [ref=e306]
+                    - cell [ref=e308]
+                  - row ".gitignore, (File)" [ref=e311]:
+                    - cell [ref=e312]:
+                      - link ".gitignore, (File)" [ref=e319] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/.gitignore
+                        - text: .gitignore
+                    - cell [ref=e320]
+                    - cell [ref=e322]
+                  - row ".npmignore, (File)" [ref=e325]:
+                    - cell [ref=e326]:
+                      - link ".npmignore, (File)" [ref=e333] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/.npmignore
+                        - text: .npmignore
+                    - cell [ref=e334]
+                    - cell [ref=e336]
+                  - row "CLAUDE.md, (File)" [ref=e339]:
+                    - cell [ref=e340]:
+                      - link "CLAUDE.md, (File)" [ref=e347] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/CLAUDE.md
+                        - text: CLAUDE.md
+                    - cell [ref=e348]
+                    - cell [ref=e350]
+                  - row "CONTRIBUTING.md, (File)" [ref=e353]:
+                    - cell [ref=e354]:
+                      - link "CONTRIBUTING.md, (File)" [ref=e361] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/CONTRIBUTING.md
+                        - text: CONTRIBUTING.md
+                    - cell [ref=e362]
+                    - cell [ref=e364]
+                  - row "Dockerfile, (File)" [ref=e367]:
+                    - cell [ref=e368]:
+                      - link "Dockerfile, (File)" [ref=e375] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/Dockerfile
+                        - text: Dockerfile
+                    - cell [ref=e376]
+                    - cell [ref=e378]
+                  - row "LICENSE, (File)" [ref=e381]:
+                    - cell [ref=e382]:
+                      - link "LICENSE, (File)" [ref=e389] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/LICENSE
+                        - text: LICENSE
+                    - cell [ref=e390]
+                    - cell [ref=e392]
+                  - row "README.md, (File)" [ref=e395]:
+                    - cell [ref=e396]:
+                      - link "README.md, (File)" [ref=e403] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/README.md
+                        - text: README.md
+                    - cell [ref=e404]
+                    - cell [ref=e406]
+                  - row "SECURITY.md, (File)" [ref=e409]:
+                    - cell [ref=e410]:
+                      - link "SECURITY.md, (File)" [ref=e417] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/SECURITY.md
+                        - text: SECURITY.md
+                    - cell [ref=e418]
+                    - cell [ref=e420]
+                  - row "cli.js, (File)" [ref=e423]:
+                    - cell [ref=e424]:
+                      - link "cli.js, (File)" [ref=e431] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/cli.js
+                        - text: cli.js
+                    - cell [ref=e432]
+                    - cell [ref=e434]
+                  - row "config.d.ts, (File)" [ref=e437]:
+                    - cell [ref=e438]:
+                      - link "config.d.ts, (File)" [ref=e445] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/config.d.ts
+                        - text: config.d.ts
+                    - cell [ref=e446]
+                    - cell [ref=e448]
+                  - row "index.d.ts, (File)" [ref=e451]:
+                    - cell [ref=e452]:
+                      - link "index.d.ts, (File)" [ref=e459] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/index.d.ts
+                        - text: index.d.ts
+                    - cell [ref=e460]
+                    - cell [ref=e462]
+                  - row "index.js, (File)" [ref=e465]:
+                    - cell [ref=e466]:
+                      - link "index.js, (File)" [ref=e473] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/index.js
+                        - text: index.js
+                    - cell [ref=e474]
+                    - cell [ref=e476]
+                  - row "package-lock.json, (File)" [ref=e479]:
+                    - cell [ref=e480]:
+                      - link "package-lock.json, (File)" [ref=e487] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/package-lock.json
+                        - text: package-lock.json
+                    - cell [ref=e488]
+                    - cell [ref=e490]
+                  - row "package.json, (File)" [ref=e493]:
+                    - cell [ref=e494]:
+                      - link "package.json, (File)" [ref=e501] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/package.json
+                        - text: package.json
+                    - cell [ref=e502]
+                    - cell [ref=e504]
+                  - row "playwright.config.ts, (File)" [ref=e507]:
+                    - cell [ref=e508]:
+                      - link "playwright.config.ts, (File)" [ref=e515] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/playwright.config.ts
+                        - text: playwright.config.ts
+                    - cell [ref=e516]
+                    - cell [ref=e518]
+                  - row "roll.js, (File)" [ref=e521]:
+                    - cell [ref=e522]:
+                      - link "roll.js, (File)" [ref=e529] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/roll.js
+                        - text: roll.js
+                    - cell [ref=e530]
+                    - cell [ref=e532]
+                  - row "server.json, (File)" [ref=e535]:
+                    - cell [ref=e536]:
+                      - link "server.json, (File)" [ref=e543] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/server.json
+                        - text: server.json
+                    - cell [ref=e544]
+                    - cell [ref=e546]
+                  - row "update-readme.js, (File)" [ref=e549]:
+                    - cell [ref=e550]:
+                      - link "update-readme.js, (File)" [ref=e557] [cursor=pointer]:
+                        - /url: /microsoft/playwright-mcp/blob/main/update-readme.js
+                        - text: update-readme.js
+                    - cell [ref=e558]
+                    - cell [ref=e560]
+            - generic [ref=e564]:
+              - generic [ref=e565]:
+                - heading "Repository files navigation" [level=2] [ref=e566]
+                - navigation "Repository files" [ref=e567]:
+                  - list [ref=e568]:
+                    - listitem [ref=e569]:
+                      - link "README" [ref=e570] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=e575]:
+                      - link "Code of conduct" [ref=e576] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=e581]:
+                      - link "Contributing" [ref=e582] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=e587]:
+                      - link "Apache-2.0 license" [ref=e588] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=e593]:
+                      - link "Security" [ref=e594] [cursor=pointer]:
+                        - /url: "#"
+                - button "Outline" [ref=e599] [cursor=pointer]
+              - article [ref=e603]:
+                - generic [ref=e604]:
+                  - heading "Playwright MCP" [level=2] [ref=e605]
+                  - 'link "Permalink: Playwright MCP" [ref=e606] [cursor=pointer]':
+                    - /url: "#playwright-mcp"
+                - paragraph [ref=e609]:
+                  - text: A Model Context Protocol (MCP) server that provides browser automation capabilities using
+                  - link "Playwright" [ref=e610] [cursor=pointer]:
+                    - /url: https://playwright.dev
+                  - text: . This server enables LLMs to interact with web pages through structured accessibility snapshots, bypassing the need for screenshots or visually-tuned models.
+                - generic [ref=e611]:
+                  - heading "Playwright MCP vs Playwright CLI" [level=3] [ref=e612]
+                  - 'link "Permalink: Playwright MCP vs Playwright CLI" [ref=e613] [cursor=pointer]':
+                    - /url: "#playwright-mcp-vs-playwright-cli"
+                - paragraph [ref=e616]:
+                  - text: This package provides MCP interface into Playwright. If you are using a
+                  - strong [ref=e617]: coding agent
+                  - text: ", you might benefit from using the"
+                  - link "CLI+SKILLS" [ref=e618] [cursor=pointer]:
+                    - /url: https://github.com/microsoft/playwright-cli
+                  - text: instead.
+                - list [ref=e619]:
+                  - listitem [ref=e620]:
+                    - paragraph [ref=e621]:
+                      - strong [ref=e622]: CLI
+                      - text: ": Modern"
+                      - strong [ref=e623]: coding agents
+                      - text: "increasingly favor CLI–based workflows exposed as SKILLs over MCP because CLI invocations are more token-efficient: they avoid loading large tool schemas and verbose accessibility trees into the model context, allowing agents to act through concise, purpose-built commands. This makes CLI + SKILLs better suited for high-throughput coding agents that must balance browser automation with large codebases, tests, and reasoning within limited context windows."
+                      - strong [ref=e624]:
+                        - text: Learn more about
+                        - link "Playwright CLI with SKILLS" [ref=e625] [cursor=pointer]:
+                          - /url: https://github.com/microsoft/playwright-cli
+                      - text: .
+                  - listitem [ref=e626]:
+                    - paragraph [ref=e627]:
+                      - strong [ref=e628]: MCP
+                      - text: ": MCP remains relevant for specialized agentic loops that benefit from persistent state, rich introspection, and iterative reasoning over page structure, such as exploratory automation, self-healing tests, or long-running autonomous workflows where maintaining continuous browser context outweighs token cost concerns."
+                - generic [ref=e629]:
+                  - heading "Key Features" [level=3] [ref=e630]
+                  - 'link "Permalink: Key Features" [ref=e631] [cursor=pointer]':
+                    - /url: "#key-features"
+                - list [ref=e634]:
+                  - listitem [ref=e635]:
+                    - strong [ref=e636]: Fast and lightweight
+                    - text: . Uses Playwright's accessibility tree, not pixel-based input.
+                  - listitem [ref=e637]:
+                    - strong [ref=e638]: LLM-friendly
+                    - text: . No vision models needed, operates purely on structured data.
+                  - listitem [ref=e639]:
+                    - strong [ref=e640]: Deterministic tool application
+                    - text: . Avoids ambiguity common with screenshot-based approaches.
+                - generic [ref=e641]:
+                  - heading "Requirements" [level=3] [ref=e642]
+                  - 'link "Permalink: Requirements" [ref=e643] [cursor=pointer]':
+                    - /url: "#requirements"
+                - list [ref=e646]:
+                  - listitem [ref=e647]: Node.js 18 or newer
+                  - listitem [ref=e648]: VS Code, Cursor, Windsurf, Claude Desktop, Goose, Grok, Junie or any other MCP client
+                - generic [ref=e649]:
+                  - heading "Getting started" [level=3] [ref=e650]
+                  - 'link "Permalink: Getting started" [ref=e651] [cursor=pointer]':
+                    - /url: "#getting-started"
+                - paragraph [ref=e654]: First, install the Playwright MCP server with your client.
+                - paragraph [ref=e655]:
+                  - strong [ref=e656]: Standard config
+                  - text: "works in most of the tools:"
+                - generic [ref=e657]:
+                  - generic [ref=e658]: "{ \"mcpServers\": { \"playwright\": { \"command\": \"npx\", \"args\": [ \"@playwright/mcp@latest\" ] } } }"
+                  - button "Copy code to clipboard" [ref=e660] [cursor=pointer]
+                - paragraph [ref=e664]:
+                  - link [ref=e665] [cursor=pointer]:
+                    - /url: https://insiders.vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522playwright%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522%2540playwright%252Fmcp%2540latest%2522%255D%257D
+                    - img "Install in VS Code" [ref=e666]
+                  - link [ref=e667] [cursor=pointer]:
+                    - /url: https://insiders.vscode.dev/redirect?url=vscode-insiders%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522playwright%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522%2540playwright%252Fmcp%2540latest%2522%255D%257D
+                    - img "Install in VS Code Insiders" [ref=e668]
+                - group [ref=e669]:
+                  - generic "Amp" [ref=e670] [cursor=pointer]
+                - group [ref=e671]:
+                  - generic "Antigravity" [ref=e672] [cursor=pointer]
+                - group [ref=e673]:
+                  - generic "Claude Code" [ref=e674] [cursor=pointer]
+                - group [ref=e675]:
+                  - generic "Claude Desktop" [ref=e676] [cursor=pointer]
+                - group [ref=e677]:
+                  - generic "Cline" [ref=e678] [cursor=pointer]
+                - group [ref=e679]:
+                  - generic "Codex" [ref=e680] [cursor=pointer]
+                - group [ref=e681]:
+                  - generic "Copilot" [ref=e682] [cursor=pointer]
+                - group [ref=e683]:
+                  - generic "Cursor" [ref=e684] [cursor=pointer]
+                - group [ref=e685]:
+                  - generic "Factory" [ref=e686] [cursor=pointer]
+                - group [ref=e687]:
+                  - generic "Gemini CLI" [ref=e688] [cursor=pointer]
+                - group [ref=e689]:
+                  - generic "Goose" [ref=e690] [cursor=pointer]
+                - group [ref=e691]:
+                  - generic "Grok" [ref=e692] [cursor=pointer]
+                - group [ref=e693]:
+                  - generic "Junie" [ref=e694] [cursor=pointer]
+                - group [ref=e695]:
+                  - generic "Kiro" [ref=e696] [cursor=pointer]
+                - group [ref=e697]:
+                  - generic "LM Studio" [ref=e698] [cursor=pointer]
+                - group [ref=e699]:
+                  - generic "opencode" [ref=e700] [cursor=pointer]
+                - group [ref=e701]:
+                  - generic "Qodo Gen" [ref=e702] [cursor=pointer]
+                - group [ref=e703]:
+                  - generic "VS Code" [ref=e704] [cursor=pointer]
+                - group [ref=e705]:
+                  - generic "Warp" [ref=e706] [cursor=pointer]
+                - group [ref=e707]:
+                  - generic "Windsurf" [ref=e708] [cursor=pointer]
+                - generic [ref=e709]:
+                  - heading "Configuration" [level=3] [ref=e710]
+                  - 'link "Permalink: Configuration" [ref=e711] [cursor=pointer]':
+                    - /url: "#configuration"
+                - paragraph [ref=e714]:
+                  - text: Playwright MCP server supports following arguments. They can be provided in the JSON configuration above, as a part of the
+                  - code [ref=e715]: "\"args\""
+                  - text: "list:"
+                - table [ref=e717]:
+                  - rowgroup [ref=e718]:
+                    - row [ref=e719]:
+                      - columnheader "Option" [ref=e720]
+                      - columnheader "Description" [ref=e721]
+                  - rowgroup [ref=e722]:
+                    - row [ref=e723]:
+                      - cell "--allowed-hosts <hosts...>" [ref=e724]
+                      - cell [ref=e725]:
+                        - text: comma-separated list of hosts this server is allowed to serve from. Defaults to the host the server is bound to. Pass '*' to disable the host check.
+                        - emphasis [ref=e726]: env
+                        - code [ref=e727]: PLAYWRIGHT_MCP_ALLOWED_HOSTS
+                    - row [ref=e728]:
+                      - cell "--allowed-origins" [ref=e729]
+                      - cell [ref=e730]:
+                        - text: "semicolon-separated list of TRUSTED origins to allow the browser to request. Default is to allow all. Important:"
+                        - emphasis [ref=e731]: does not
+                        - text: serve as a security boundary and
+                        - emphasis [ref=e732]: does not
+                        - text: affect redirects.
+                        - emphasis [ref=e733]: env
+                        - code [ref=e734]: PLAYWRIGHT_MCP_ALLOWED_ORIGINS
+                    - row [ref=e735]:
+                      - cell "--allow-unrestricted-file-access" [ref=e736]
+                      - cell [ref=e737]:
+                        - text: allow access to files outside of the workspace roots. Also allows unrestricted access to file:// URLs. By default access to file system is restricted to workspace root directories (or cwd if no roots are configured) only, and navigation to file:// URLs is blocked.
+                        - emphasis [ref=e738]: env
+                        - code [ref=e739]: PLAYWRIGHT_MCP_ALLOW_UNRESTRICTED_FILE_ACCESS
+                    - row [ref=e740]:
+                      - cell "--blocked-origins" [ref=e741]
+                      - cell [ref=e742]:
+                        - text: "semicolon-separated list of origins to block the browser from requesting. Blocklist is evaluated before allowlist. If used without the allowlist, requests not matching the blocklist are still allowed. Important:"
+                        - emphasis [ref=e743]: does not
+                        - text: serve as a security boundary and
+                        - emphasis [ref=e744]: does not
+                        - text: affect redirects.
+                        - emphasis [ref=e745]: env
+                        - code [ref=e746]: PLAYWRIGHT_MCP_BLOCKED_ORIGINS
+                    - row [ref=e747]:
+                      - cell "--block-service-workers" [ref=e748]
+                      - cell [ref=e749]:
+                        - text: block service workers
+                        - emphasis [ref=e750]: env
+                        - code [ref=e751]: PLAYWRIGHT_MCP_BLOCK_SERVICE_WORKERS
+                    - row [ref=e752]:
+                      - cell "--browser" [ref=e753]
+                      - cell [ref=e754]:
+                        - text: "browser or chrome channel to use, possible values: chrome, firefox, webkit, msedge."
+                        - emphasis [ref=e755]: env
+                        - code [ref=e756]: PLAYWRIGHT_MCP_BROWSER
+                    - row [ref=e757]:
+                      - cell "--caps" [ref=e758]
+                      - cell [ref=e759]:
+                        - text: "comma-separated list of additional capabilities to enable, possible values: vision, pdf, devtools."
+                        - emphasis [ref=e760]: env
+                        - code [ref=e761]: PLAYWRIGHT_MCP_CAPS
+                    - row [ref=e762]:
+                      - cell "--cdp-endpoint" [ref=e763]
+                      - cell [ref=e764]:
+                        - text: CDP endpoint to connect to.
+                        - emphasis [ref=e765]: env
+                        - code [ref=e766]: PLAYWRIGHT_MCP_CDP_ENDPOINT
+                    - row [ref=e767]:
+                      - cell "--cdp-header <headers...>" [ref=e768]
+                      - cell [ref=e769]:
+                        - text: CDP headers to send with the connect request, multiple can be specified.
+                        - emphasis [ref=e770]: env
+                        - code [ref=e771]: PLAYWRIGHT_MCP_CDP_HEADERS
+                    - row [ref=e772]:
+                      - cell "--cdp-timeout" [ref=e773]
+                      - cell [ref=e774]:
+                        - text: timeout in milliseconds for connecting to CDP endpoint, defaults to 30000ms
+                        - emphasis [ref=e775]: env
+                        - code [ref=e776]: PLAYWRIGHT_MCP_CDP_TIMEOUT
+                    - row [ref=e777]:
+                      - cell "--codegen" [ref=e778]
+                      - cell [ref=e779]:
+                        - text: "specify the language to use for code generation, possible values: \"typescript\", \"python\", \"java\", \"csharp\", \"none\". Default is \"typescript\"."
+                        - emphasis [ref=e780]: env
+                        - code [ref=e781]: PLAYWRIGHT_MCP_CODEGEN
+                    - row [ref=e782]:
+                      - cell "--config" [ref=e783]
+                      - cell [ref=e784]:
+                        - text: path to the configuration file.
+                        - emphasis [ref=e785]: env
+                        - code [ref=e786]: PLAYWRIGHT_MCP_CONFIG
+                    - row [ref=e787]:
+                      - cell "--console-level" [ref=e788]
+                      - cell [ref=e789]:
+                        - text: "level of console messages to return: \"error\", \"warning\", \"info\", \"debug\". Each level includes the messages of more severe levels."
+                        - emphasis [ref=e790]: env
+                        - code [ref=e791]: PLAYWRIGHT_MCP_CONSOLE_LEVEL
+                    - row [ref=e792]:
+                      - cell "--device" [ref=e793]
+                      - cell [ref=e794]:
+                        - text: "device to emulate, for example: \"iPhone 15\""
+                        - emphasis [ref=e795]: env
+                        - code [ref=e796]: PLAYWRIGHT_MCP_DEVICE
+                    - row [ref=e797]:
+                      - cell "--mobile" [ref=e798]
+                      - cell [ref=e799]:
+                        - text: emulate a generic mobile device (Pixel 10 for Chromium, iPhone 17 for WebKit). Mobile pages are usually lighter, which saves tokens. Cannot be combined with --device.
+                        - emphasis [ref=e800]: env
+                        - code [ref=e801]: PLAYWRIGHT_MCP_MOBILE
+                    - row [ref=e802]:
+                      - cell "--executable-path" [ref=e803]
+                      - cell [ref=e804]:
+                        - text: path to the browser executable.
+                        - emphasis [ref=e805]: env
+                        - code [ref=e806]: PLAYWRIGHT_MCP_EXECUTABLE_PATH
+                    - row [ref=e807]:
+                      - cell "--extension" [ref=e808]
+                      - cell [ref=e809]:
+                        - text: Connect to a running browser instance (Edge/Chrome only). Requires the "Playwright Extension" to be installed.
+                        - emphasis [ref=e810]: env
+                        - code [ref=e811]: PLAYWRIGHT_MCP_EXTENSION
+                    - row [ref=e812]:
+                      - cell "--endpoint" [ref=e813]
+                      - cell [ref=e814]:
+                        - text: Bound browser endpoint to connect to.
+                        - emphasis [ref=e815]: env
+                        - code [ref=e816]: PLAYWRIGHT_MCP_ENDPOINT
+                    - row [ref=e817]:
+                      - cell "--file-paths" [ref=e818]
+                      - cell [ref=e819]:
+                        - text: how file paths are rendered in tool results, "relative" to the workspace root or "absolute". Default is "relative".
+                        - emphasis [ref=e820]: env
+                        - code [ref=e821]: PLAYWRIGHT_MCP_FILE_PATHS
+                    - row [ref=e822]:
+                      - cell "--grant-permissions <permissions...>" [ref=e823]
+                      - cell [ref=e824]:
+                        - text: List of permissions to grant to the browser context, for example "geolocation", "clipboard-read", "clipboard-write".
+                        - emphasis [ref=e825]: env
+                        - code [ref=e826]: PLAYWRIGHT_MCP_GRANT_PERMISSIONS
+                    - row [ref=e827]:
+                      - cell "--headless" [ref=e828]
+                      - cell [ref=e829]:
+                        - text: run browser in headless mode, headed by default
+                        - emphasis [ref=e830]: env
+                        - code [ref=e831]: PLAYWRIGHT_MCP_HEADLESS
+                    - row [ref=e832]:
+                      - cell "--host" [ref=e833]
+                      - cell [ref=e834]:
+                        - text: host to bind server to. Default is localhost. Use 0.0.0.0 to bind to all interfaces.
+                        - emphasis [ref=e835]: env
+                        - code [ref=e836]: PLAYWRIGHT_MCP_HOST
+                    - row [ref=e837]:
+                      - cell "--idle-timeout" [ref=e838]
+                      - cell [ref=e839]:
+                        - text: close the browser after this many milliseconds without a completed tool call, the next tool call relaunches it. Defaults to one hour for headless browsers, never for headed ones, 0 disables.
+                        - emphasis [ref=e840]: env
+                        - code [ref=e841]: PLAYWRIGHT_MCP_IDLE_TIMEOUT
+                    - row [ref=e842]:
+                      - cell "--ignore-https-errors" [ref=e843]
+                      - cell [ref=e844]:
+                        - text: ignore https errors
+                        - emphasis [ref=e845]: env
+                        - code [ref=e846]: PLAYWRIGHT_MCP_IGNORE_HTTPS_ERRORS
+                    - row [ref=e847]:
+                      - cell "--init-page <path...>" [ref=e848]
+                      - cell [ref=e849]:
+                        - text: path to TypeScript file to evaluate on Playwright page object
+                        - emphasis [ref=e850]: env
+                        - code [ref=e851]: PLAYWRIGHT_MCP_INIT_PAGE
+                    - row [ref=e852]:
+                      - cell "--init-script <path...>" [ref=e853]
+                      - cell [ref=e854]:
+                        - text: path to JavaScript file to add as an initialization script. The script will be evaluated in every page before any of the page's scripts. Can be specified multiple times.
+                        - emphasis [ref=e855]: env
+                        - code [ref=e856]: PLAYWRIGHT_MCP_INIT_SCRIPT
+                    - row [ref=e857]:
+                      - cell "--isolated" [ref=e858]
+                      - cell [ref=e859]:
+                        - text: keep the browser profile in memory, do not save it to disk.
+                        - emphasis [ref=e860]: env
+                        - code [ref=e861]: PLAYWRIGHT_MCP_ISOLATED
+                    - row [ref=e862]:
+                      - cell "--image-responses" [ref=e863]
+                      - cell [ref=e864]:
+                        - text: whether to send image responses to the client. Can be "allow", "omit" or "only". With "only", a response that carries an image consists of the image parts alone, without the text part. Defaults to "allow".
+                        - emphasis [ref=e865]: env
+                        - code [ref=e866]: PLAYWRIGHT_MCP_IMAGE_RESPONSES
+                    - row [ref=e867]:
+                      - cell "--no-sandbox" [ref=e868]
+                      - cell [ref=e869]:
+                        - text: disable the sandbox for all process types that are normally sandboxed.
+                        - emphasis [ref=e870]: env
+                        - code [ref=e871]: PLAYWRIGHT_MCP_NO_SANDBOX
+                    - row [ref=e872]:
+                      - cell "--no-webmcp" [ref=e873]
+                      - cell [ref=e874]:
+                        - text: do not collect or expose the tools that a page registers through the WebMCP API.
+                        - emphasis [ref=e875]: env
+                        - code [ref=e876]: PLAYWRIGHT_MCP_WEBMCP=false
+                    - row [ref=e877]:
+                      - cell "--output-dir" [ref=e878]
+                      - cell [ref=e879]:
+                        - text: path to the directory for automatically named output files, for example a screenshot taken without an explicit file name. Files with an explicit name are resolved against the workspace root instead and are not affected by this option.
+                        - emphasis [ref=e880]: env
+                        - code [ref=e881]: PLAYWRIGHT_MCP_OUTPUT_DIR
+                    - row [ref=e882]:
+                      - cell "--output-max-size" [ref=e883]
+                      - cell [ref=e884]:
+                        - text: Threshold for evicting old output files, in bytes.
+                        - emphasis [ref=e885]: env
+                        - code [ref=e886]: PLAYWRIGHT_MCP_OUTPUT_MAX_SIZE
+                    - row [ref=e887]:
+                      - cell "--port" [ref=e888]
+                      - cell [ref=e889]:
+                        - text: port to listen on for SSE transport.
+                        - emphasis [ref=e890]: env
+                        - code [ref=e891]: PLAYWRIGHT_MCP_PORT
+                    - row [ref=e892]:
+                      - cell "--profile-dir-name" [ref=e893]
+                      - cell [ref=e894]:
+                        - text: name of the profile directory in the user data dir to connect to with --extension, for example "Profile 1". Defaults to the last used profile that has the extension installed.
+                        - emphasis [ref=e895]: env
+                        - code [ref=e896]: PLAYWRIGHT_MCP_PROFILE_DIR_NAME
+                    - row [ref=e897]:
+                      - cell "--proxy-bypass" [ref=e898]
+                      - cell [ref=e899]:
+                        - text: comma-separated domains to bypass proxy, for example ".com,chromium.org,.domain.com"
+                        - emphasis [ref=e900]: env
+                        - code [ref=e901]: PLAYWRIGHT_MCP_PROXY_BYPASS
+                    - row [ref=e902]:
+                      - cell "--proxy-server" [ref=e903]
+                      - cell [ref=e904]:
+                        - text: specify proxy server, for example "
+                        - link "http://myproxy:3128" [ref=e905] [cursor=pointer]:
+                          - /url: http://myproxy:3128
+                        - text: "\" or \"socks5://myproxy:8080\""
+                        - emphasis [ref=e906]: env
+                        - code [ref=e907]: PLAYWRIGHT_MCP_PROXY_SERVER
+                    - row [ref=e908]:
+                      - cell "--sandbox" [ref=e909]
+                      - cell [ref=e910]:
+                        - text: enable the sandbox for all process types that are normally not sandboxed.
+                        - emphasis [ref=e911]: env
+                        - code [ref=e912]: PLAYWRIGHT_MCP_SANDBOX
+                    - row [ref=e913]:
+                      - cell "--save-session" [ref=e914]
+                      - cell [ref=e915]:
+                        - text: Whether to save the Playwright MCP session into the output directory.
+                        - emphasis [ref=e916]: env
+                        - code [ref=e917]: PLAYWRIGHT_MCP_SAVE_SESSION
+                    - row [ref=e918]:
+                      - cell "--secrets" [ref=e919]
+                      - cell [ref=e920]:
+                        - text: path to a file containing secrets in the dotenv format
+                        - emphasis [ref=e921]: env
+                        - code [ref=e922]: PLAYWRIGHT_MCP_SECRETS_FILE
+                    - row [ref=e923]:
+                      - cell "--shared-browser-context" [ref=e924]
+                      - cell [ref=e925]:
+                        - text: reuse the same browser context between all connected HTTP clients.
+                        - emphasis [ref=e926]: env
+                        - code [ref=e927]: PLAYWRIGHT_MCP_SHARED_BROWSER_CONTEXT
+                    - row [ref=e928]:
+                      - cell "--snapshot-boxes" [ref=e929]
+                      - cell [ref=e930]:
+                        - text: include each element's bounding box as [box=x,y,width,height] in snapshots. Coordinates are viewport-relative, in CSS pixels.
+                        - emphasis [ref=e931]: env
+                        - code [ref=e932]: PLAYWRIGHT_MCP_SNAPSHOT_BOXES
+                    - row [ref=e933]:
+                      - cell "--snapshot-mode" [ref=e934]
+                      - cell [ref=e935]:
+                        - text: when taking snapshots for responses, specifies the mode to use. Can be "full" or "none". Default is "full".
+                        - emphasis [ref=e936]: env
+                        - code [ref=e937]: PLAYWRIGHT_MCP_SNAPSHOT_MODE
+                    - row [ref=e938]:
+                      - cell "--storage-state" [ref=e939]
+                      - cell [ref=e940]:
+                        - text: path to the storage state file for isolated sessions.
+                        - emphasis [ref=e941]: env
+                        - code [ref=e942]: PLAYWRIGHT_MCP_STORAGE_STATE
+                    - row [ref=e943]:
+                      - cell "--test-id-attribute" [ref=e944]
+                      - cell [ref=e945]:
+                        - text: specify the attribute to use for test ids, defaults to "data-testid"
+                        - emphasis [ref=e946]: env
+                        - code [ref=e947]: PLAYWRIGHT_MCP_TEST_ID_ATTRIBUTE
+                    - row [ref=e948]:
+                      - cell "--timeout-action" [ref=e949]
+                      - cell [ref=e950]:
+                        - text: specify action timeout in milliseconds, defaults to 5000ms
+                        - emphasis [ref=e951]: env
+                        - code [ref=e952]: PLAYWRIGHT_MCP_TIMEOUT_ACTION
+                    - row [ref=e953]:
+                      - cell "--timeout-navigation" [ref=e954]
+                      - cell [ref=e955]:
+                        - text: specify navigation timeout in milliseconds, defaults to 60000ms
+                        - emphasis [ref=e956]: env
+                        - code [ref=e957]: PLAYWRIGHT_MCP_TIMEOUT_NAVIGATION
+                    - row [ref=e958]:
+                      - cell "--timeout-settle" [ref=e959]
+                      - cell [ref=e960]:
+                        - text: how long to wait after each action for triggered work to settle, in milliseconds, defaults to 500ms
+                        - emphasis [ref=e961]: env
+                        - code [ref=e962]: PLAYWRIGHT_MCP_TIMEOUT_SETTLE
+                    - row [ref=e963]:
+                      - cell "--user-agent" [ref=e964]
+                      - cell [ref=e965]:
+                        - text: specify user agent string
+                        - emphasis [ref=e966]: env
+                        - code [ref=e967]: PLAYWRIGHT_MCP_USER_AGENT
+                    - row [ref=e968]:
+                      - cell "--user-data-dir" [ref=e969]
+                      - cell [ref=e970]:
+                        - text: path to the user data directory. If not specified, a temporary directory will be created.
+                        - emphasis [ref=e971]: env
+                        - code [ref=e972]: PLAYWRIGHT_MCP_USER_DATA_DIR
+                    - row [ref=e973]:
+                      - cell "--viewport-size" [ref=e974]
+                      - cell [ref=e975]:
+                        - text: specify browser viewport size in pixels, for example "1280x720"
+                        - emphasis [ref=e976]: env
+                        - code [ref=e977]: PLAYWRIGHT_MCP_VIEWPORT_SIZE
+                - generic [ref=e978]:
+                  - heading "User profile" [level=3] [ref=e979]
+                  - 'link "Permalink: User profile" [ref=e980] [cursor=pointer]':
+                    - /url: "#user-profile"
+                - paragraph [ref=e983]: You can run Playwright MCP with persistent profile like a regular browser (default), in isolated contexts for testing sessions, or connect to your existing browser using the browser extension.
+                - paragraph [ref=e984]:
+                  - strong [ref=e985]: Persistent profile
+                - paragraph [ref=e986]:
+                  - text: All the logged in information will be stored in the persistent profile, you can delete it between sessions if you'd like to clear the offline state. Persistent profile is located at the following locations and you can override it with the
+                  - code [ref=e987]: "--user-data-dir"
+                  - text: argument.
+                - generic [ref=e988]:
+                  - generic [ref=e989]:
+                    - generic [ref=e990]: "# Windows"
+                    - text: "%USERPROFILE%\\AppData\\Local\\ms-playwright\\mcp-{channel}-{workspace-hash}"
+                    - generic [ref=e991]: "# macOS"
+                    - text: "- ~/Library/Caches/ms-playwright/mcp-{channel}-{workspace-hash}"
+                    - generic [ref=e992]: "# Linux"
+                    - text: "- ~/.cache/ms-playwright/mcp-{channel}-{workspace-hash}"
+                  - button "Copy code to clipboard" [ref=e994] [cursor=pointer]
+                - paragraph [ref=e998]:
+                  - code [ref=e999]: "{workspace-hash}"
+                  - text: is derived from the MCP client's workspace root, so different projects get separate profiles automatically.
+                - generic [ref=e1000]:
+                  - paragraph [ref=e1001]: Important
+                  - paragraph [ref=e1004]:
+                    - text: A persistent profile can only be used by one browser instance at a time, so concurrent MCP clients sharing the same workspace will conflict. To run several clients in parallel, start each additional client with
+                    - code [ref=e1005]: "--isolated"
+                    - text: or point it at a distinct
+                    - code [ref=e1006]: "--user-data-dir"
+                    - text: .
+                - paragraph [ref=e1007]:
+                  - strong [ref=e1008]: Isolated
+                - paragraph [ref=e1009]:
+                  - text: In the isolated mode, each session is started in the isolated profile. Every time you ask MCP to close the browser, the session is closed and all the storage state for this session is lost. You can provide initial storage state to the browser via the config's
+                  - code [ref=e1010]: contextOptions
+                  - text: or via the
+                  - code [ref=e1011]: "--storage-state"
+                  - text: argument. Learn more about the storage state
+                  - link "here" [ref=e1012] [cursor=pointer]:
+                    - /url: https://playwright.dev/docs/auth
+                  - text: .
+                - generic [ref=e1013]:
+                  - generic [ref=e1014]: "{ \"mcpServers\": { \"playwright\": { \"command\": \"npx\", \"args\": [ \"@playwright/mcp@latest\", \"--isolated\", \"--storage-state={path/to/storage.json}\" ] } } }"
+                  - button "Copy code to clipboard" [ref=e1016] [cursor=pointer]
+                - paragraph [ref=e1020]:
+                  - strong [ref=e1021]: Browser Extension
+                - paragraph [ref=e1022]:
+                  - text: The Playwright MCP Chrome Extension allows you to connect to existing browser tabs and leverage your logged-in sessions and browser state. See
+                  - link "microsoft/playwright › packages/extension" [ref=e1023] [cursor=pointer]:
+                    - /url: https://github.com/microsoft/playwright/tree/main/packages/extension#readme
+                  - text: for installation and setup instructions.
+                - generic [ref=e1024]:
+                  - heading "Initial state" [level=3] [ref=e1025]
+                  - 'link "Permalink: Initial state" [ref=e1026] [cursor=pointer]':
+                    - /url: "#initial-state"
+                - paragraph [ref=e1029]: There are multiple ways to provide the initial state to the browser context or a page.
+                - paragraph [ref=e1030]: "For the storage state, you can either:"
+                - list [ref=e1031]:
+                  - listitem [ref=e1032]:
+                    - text: Start with a user data directory using the
+                    - code [ref=e1033]: "--user-data-dir"
+                    - text: argument. This will persist all browser data between the sessions.
+                  - listitem [ref=e1034]:
+                    - text: Start with a storage state file using the
+                    - code [ref=e1035]: "--storage-state"
+                    - text: argument. This will load cookies and local storage from the file into an isolated browser context.
+                - paragraph [ref=e1036]: "For the page state, you can use:"
+                - list [ref=e1037]:
+                  - listitem [ref=e1038]:
+                    - code [ref=e1039]: "--init-page"
+                    - text: to point to a TypeScript file that will be evaluated on the Playwright page object. This allows you to run arbitrary code to set up the page.
+                - generic [ref=e1040]:
+                  - generic [ref=e1041]: "// init-page.ts export default async ({ page }) => { await page.context().grantPermissions(['geolocation']); await page.context().setGeolocation({ latitude: 37.7749, longitude: -122.4194 }); await page.setViewportSize({ width: 1280, height: 720 }); };"
+                  - button "Copy code to clipboard" [ref=e1043] [cursor=pointer]
+                - list [ref=e1047]:
+                  - listitem [ref=e1048]:
+                    - code [ref=e1049]: "--init-script"
+                    - text: to point to a JavaScript file that will be added as an initialization script. The script will be evaluated in every page before any of the page's scripts. This is useful for overriding browser APIs or setting up the environment.
+                - generic [ref=e1050]:
+                  - generic [ref=e1051]: // init-script.js window.isPlaywrightMCP = true;
+                  - button "Copy code to clipboard" [ref=e1053] [cursor=pointer]
+                - generic [ref=e1057]:
+                  - heading "Configuration file" [level=3] [ref=e1058]
+                  - 'link "Permalink: Configuration file" [ref=e1059] [cursor=pointer]':
+                    - /url: "#configuration-file"
+                - paragraph [ref=e1062]:
+                  - text: The Playwright MCP server can be configured using a JSON configuration file. You can specify the configuration file using the
+                  - code [ref=e1063]: "--config"
+                  - text: "command line option:"
+                - generic [ref=e1064]:
+                  - generic [ref=e1065]: npx @playwright/mcp@latest --config path/to/config.json
+                  - button "Copy code to clipboard" [ref=e1067] [cursor=pointer]
+                - group [ref=e1071]:
+                  - generic "Configuration file schema" [ref=e1072] [cursor=pointer]
+                - generic [ref=e1073]:
+                  - heading "Standalone MCP server" [level=3] [ref=e1074]
+                  - 'link "Permalink: Standalone MCP server" [ref=e1075] [cursor=pointer]':
+                    - /url: "#standalone-mcp-server"
+                - paragraph [ref=e1078]:
+                  - text: When running headed browser on system w/o display or from worker processes of the IDEs, run the MCP server from environment with the DISPLAY and pass the
+                  - code [ref=e1079]: "--port"
+                  - text: flag to enable HTTP transport.
+                - generic [ref=e1080]:
+                  - generic [ref=e1081]: npx @playwright/mcp@latest --port 8931
+                  - button "Copy code to clipboard" [ref=e1083] [cursor=pointer]
+                - paragraph [ref=e1087]:
+                  - text: And then in MCP client config, set the
+                  - code [ref=e1088]: url
+                  - text: "to the HTTP endpoint:"
+                - generic [ref=e1089]:
+                  - generic [ref=e1090]: "{ \"mcpServers\": { \"playwright\": { \"url\": \"http://localhost:8931/mcp\" } } }"
+                  - button "Copy code to clipboard" [ref=e1092] [cursor=pointer]
+                - generic [ref=e1096]:
+                  - heading "Security" [level=2] [ref=e1097]
+                  - 'link "Permalink: Security" [ref=e1098] [cursor=pointer]':
+                    - /url: "#security"
+                - paragraph [ref=e1101]:
+                  - text: Playwright MCP is
+                  - strong [ref=e1102]: not
+                  - text: a security boundary. See
+                  - link "MCP Security Best Practices" [ref=e1103] [cursor=pointer]:
+                    - /url: https://modelcontextprotocol.io/docs/tutorials/security/security_best_practices
+                  - text: for guidance on securing your deployment.
+                - group [ref=e1104]:
+                  - generic "Docker" [ref=e1105] [cursor=pointer]
+                - group [ref=e1106]:
+                  - generic "Programmatic usage" [ref=e1107] [cursor=pointer]
+                - generic [ref=e1108]:
+                  - heading "Tools" [level=3] [ref=e1109]
+                  - 'link "Permalink: Tools" [ref=e1110] [cursor=pointer]':
+                    - /url: "#tools"
+                - group [ref=e1113]:
+                  - generic "Core automation" [ref=e1114] [cursor=pointer]
+                - group [ref=e1115]:
+                  - generic "Tab management" [ref=e1116] [cursor=pointer]
+                - group [ref=e1117]:
+                  - generic "Browser installation" [ref=e1118] [cursor=pointer]
+                - group [ref=e1119]:
+                  - generic "Configuration (opt-in via --caps=config)" [ref=e1120] [cursor=pointer]
+                - group [ref=e1121]:
+                  - generic "Network (opt-in via --caps=network)" [ref=e1122] [cursor=pointer]
+                - group [ref=e1123]:
+                  - generic "Storage (opt-in via --caps=storage)" [ref=e1124] [cursor=pointer]
+                - group [ref=e1125]:
+                  - generic "DevTools (opt-in via --caps=devtools)" [ref=e1126] [cursor=pointer]
+                - group [ref=e1127]:
+                  - generic "Coordinate-based (opt-in via --caps=vision)" [ref=e1128] [cursor=pointer]
+                - group [ref=e1129]:
+                  - generic "PDF generation (opt-in via --caps=pdf)" [ref=e1130] [cursor=pointer]
+                - group [ref=e1131]:
+                  - generic "Test assertions (opt-in via --caps=testing)" [ref=e1132] [cursor=pointer]
+        - generic [ref=e1135]:
+          - generic [ref=e1136]:
+            - heading "About" [level=2] [ref=e1137]
+            - paragraph [ref=e1138]: Playwright MCP server
+            - generic "https://www.npmjs.com/package/@playwright/mcp" [ref=e1142]:
+              - link "www.npmjs.com/package/@playwright/mcp" [ref=e1143] [cursor=pointer]:
+                - /url: https://www.npmjs.com/package/@playwright/mcp
+            - heading "Topics" [level=3] [ref=e1144]
+            - generic [ref=e1145]:
+              - link "mcp" [ref=e1146] [cursor=pointer]:
+                - /url: /topics/mcp
+              - link "playwright" [ref=e1147] [cursor=pointer]:
+                - /url: /topics/playwright
+            - heading "Resources" [level=3] [ref=e1148]
+            - link "Readme" [ref=e1150] [cursor=pointer]:
+              - /url: "#readme-ov-file"
+            - link "Apache-2.0 license" [ref=e1154] [cursor=pointer]:
+              - /url: "#Apache-2.0-1-ov-file"
+            - heading "Code of conduct" [level=3] [ref=e1157]
+            - link "Code of conduct" [ref=e1159] [cursor=pointer]:
+              - /url: /microsoft/playwright-mcp#coc-ov-file
+            - heading "Contributing" [level=3] [ref=e1162]
+            - link "Contributing" [ref=e1164] [cursor=pointer]:
+              - /url: "#contributing-ov-file"
+            - heading "Security policy" [level=3] [ref=e1167]
+            - link "Security policy" [ref=e1169] [cursor=pointer]:
+              - /url: "#security-ov-file"
+            - generic [ref=e1172]:
+              - generic [ref=e1173]:
+                - link "Activity" [ref=e1175] [cursor=pointer]:
+                  - /url: /microsoft/playwright-mcp/activity
+                - link "Custom properties" [ref=e1179] [cursor=pointer]:
+                  - /url: /microsoft/playwright-mcp/custom-properties
+              - generic [ref=e1182]:
+                - heading "Stars" [level=3] [ref=e1183]
+                - generic [ref=e1185]:
+                  - strong [ref=e1188]: 38.8k
+                  - text: stars
+                - heading "Watchers" [level=3] [ref=e1189]
+                - generic [ref=e1191]:
+                  - strong [ref=e1194]: "150"
+                  - text: watching
+                - heading "Forks" [level=3] [ref=e1195]
+                - link [ref=e1197] [cursor=pointer]:
+                  - /url: /microsoft/playwright-mcp/forks
+                  - strong [ref=e1201]: 3.3k
+                  - text: forks
+            - link "Report repository" [ref=e1203] [cursor=pointer]:
+              - /url: /contact/report-content?content_url=https%3A%2F%2Fgithub.com%2Fmicrosoft%2Fplaywright-mcp&report=microsoft+%28user%29
+          - heading "Releases" [level=2] [ref=e1205]
+          - heading "Used by" [level=2] [ref=e1209]
+          - heading "Contributors" [level=2] [ref=e1212]
+          - heading "Languages" [level=2] [ref=e1215]
+  - contentinfo [ref=e1218]:
+    - heading "Footer" [level=2] [ref=e1219]
+    - generic [ref=e1220]:
+      - generic [ref=e1221]:
+        - link "GitHub Homepage" [ref=e1222] [cursor=pointer]:
+          - /url: https://github.com
+        - generic [ref=e1225]: © 2026 GitHub, Inc.
+      - navigation "Footer" [ref=e1226]:
+        - heading "Footer navigation" [level=3] [ref=e1227]
+        - list "Footer navigation" [ref=e1228]:
+          - listitem [ref=e1229]:
+            - link "Terms" [ref=e1230] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/github-terms/github-terms-of-service
+          - listitem [ref=e1231]:
+            - link "Privacy" [ref=e1232] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/privacy-policies/github-privacy-statement
+          - listitem [ref=e1233]:
+            - link "Security" [ref=e1234] [cursor=pointer]:
+              - /url: https://github.com/security
+          - listitem [ref=e1235]:
+            - link "Status" [ref=e1236] [cursor=pointer]:
+              - /url: https://www.githubstatus.com/
+          - listitem [ref=e1237]:
+            - link "Community" [ref=e1238] [cursor=pointer]:
+              - /url: https://github.community/
+          - listitem [ref=e1239]:
+            - link "Docs" [ref=e1240] [cursor=pointer]:
+              - /url: https://docs.github.com/
+          - listitem [ref=e1241]:
+            - link "Contact" [ref=e1242] [cursor=pointer]:
+              - /url: https://support.github.com?tags=dotcom-footer
+          - listitem [ref=e1243]:
+            - button "Manage cookies" [ref=e1245] [cursor=pointer]
+          - listitem [ref=e1246]:
+            - button "Do not share my personal information" [ref=e1248] [cursor=pointer]

@@ -3,8 +3,9 @@ Simplified Generic Agent
 ========================
 
 Architecture:
-    user -> Deep Agents parent -> optional generic task() worker ->
-    controlled real-workspace tools -> validation -> answer
+    user -> deterministic request-aware capability gate -> Deep Agents parent ->
+    optional generic task() worker -> controlled real-workspace tools (only when
+    the request needs them) -> validation -> answer
 
 State:
     - LangGraph checkpointer stores ONE autonomous task run by thread_id.
@@ -102,7 +103,7 @@ from tools.registry import execute_tool
 from tools.mcp_tool import get_enabled_mcp_aliases
 
 
-GENERIC_AGENT_VERSION = "v37.6.4.19-safe-runtime-reconciliation"
+GENERIC_AGENT_VERSION = "v37.6.4.23-windows-python-requirement-audit"
 
 # One graph step is normally either a model step or a tool step.
 # This is a resource/safety bound, not a project-generation workflow.
@@ -138,6 +139,11 @@ MAX_MCP_INVESTIGATION_CALLS = max(
 # subagent command activity. contextvars propagate through normal async/task
 # boundaries without changing the Deep Agents architecture.
 _ACTIVE_RUN_ID = contextvars.ContextVar("qe_agent_active_run_id", default="")
+# The active real project root is a runtime capability boundary, not just model
+# prose.  It prevents project continuations from falling back to the accelerator
+# process CWD when a weaker model emits workspace paths such as "." or
+# "calculator.py" after the durable project root was already recovered.
+_ACTIVE_PROJECT_ROOT = contextvars.ContextVar("qe_agent_active_project_root", default="")
 _RUN_EVENT_LOCK = threading.Lock()
 _RUN_EVENTS: dict[str, list[dict[str, Any]]] = {}
 _RUN_MCP_STATE: dict[str, dict[str, int]] = {}
@@ -168,6 +174,64 @@ def _end_runtime_observability(token):
 def _runtime_run_id():
     return str(_ACTIVE_RUN_ID.get() or "").strip()
 
+
+def _activate_project_root(project_root):
+    """Bind relative real-workspace operations to one resolved project root."""
+
+    value = str(project_root or "").strip()
+    if not value:
+        return None
+
+    normalized = (
+        ntpath.normpath(value)
+        if re.match(r"^[A-Za-z]:[\\/]", value)
+        else os.path.abspath(value)
+    )
+    return _ACTIVE_PROJECT_ROOT.set(normalized)
+
+
+def _deactivate_project_root(token):
+    if token is not None:
+        try:
+            _ACTIVE_PROJECT_ROOT.reset(token)
+        except Exception:
+            pass
+
+
+def _runtime_project_root():
+    return str(_ACTIVE_PROJECT_ROOT.get() or "").strip()
+
+
+def _bind_path_to_active_project_root(path):
+    """Resolve model-produced relative workspace paths under the active project.
+
+    Absolute paths remain untouched so explicitly approved external workspaces
+    continue to work.  Only real workspace wrappers call this helper; Deep
+    Agents' internal StateBackend paths are unaffected.
+    """
+
+    raw = str(path or "").strip()
+    root = _runtime_project_root()
+
+    if not root or not raw:
+        return raw
+
+    if re.match(r"(?is)^https?://", raw):
+        return raw
+
+    if re.match(r"^[A-Za-z]:[\\/]", raw) or os.path.isabs(raw):
+        return raw
+
+    relative = raw.replace("/", "\\")
+    if relative in {".", ".\\"}:
+        return root
+
+    if re.match(r"^[A-Za-z]:[\\/]", root):
+        return ntpath.normpath(ntpath.join(root, relative))
+
+    return os.path.normpath(os.path.join(root, raw))
+
+
 def _emit_runtime_event(event_type, **payload):
     run_id = _runtime_run_id()
     if not run_id:
@@ -187,6 +251,88 @@ def _runtime_events(run_id):
     key = str(run_id or "").strip()
     with _RUN_EVENT_LOCK:
         return [dict(item) for item in _RUN_EVENTS.get(key, [])]
+
+
+_RUNTIME_EVENT_IDENTITY_FIELDS = (
+    "type",
+    "command",
+    "executed_command",
+    "cwd",
+    "reason",
+    "resolution",
+    "approved",
+    "success",
+    "timed_out",
+    "server_name",
+    "tool_name",
+    "kind",
+    "count",
+    "limit",
+)
+
+
+def _runtime_event_identity(event):
+    """Stable identity for one runtime event, excluding volatile timestamps."""
+
+    item = dict(event or {}) if isinstance(event, dict) else {}
+    return tuple(
+        (field, json.dumps(item.get(field), sort_keys=True, default=str))
+        for field in _RUNTIME_EVENT_IDENTITY_FIELDS
+        if field in item
+    )
+
+
+def _merge_runtime_event_segments(previous_events, current_events):
+    """Merge HITL event segments without double-counting replayed prefixes.
+
+    LangGraph ``interrupt()`` resumes a tool function from its beginning. The
+    resumed segment can therefore replay the same leading
+    ``command_started -> command_approval_required`` events that already ended
+    the previous segment. Remove only the longest exact suffix/prefix overlap.
+
+    This is deliberately NOT global de-duplication: if the same validator is
+    legitimately executed again later (for example after a filesystem
+    mutation), that later lifecycle remains a distinct execution.
+    """
+
+    previous = [
+        dict(item)
+        for item in list(previous_events or [])
+        if isinstance(item, dict)
+    ]
+    current = [
+        dict(item)
+        for item in list(current_events or [])
+        if isinstance(item, dict)
+    ]
+
+    if not previous:
+        return current
+    if not current:
+        return previous
+
+    previous_ids = [_runtime_event_identity(item) for item in previous]
+    current_ids = [_runtime_event_identity(item) for item in current]
+
+    max_overlap = min(len(previous_ids), len(current_ids))
+    overlap = 0
+
+    for size in range(max_overlap, 0, -1):
+        if previous_ids[-size:] == current_ids[:size]:
+            overlap = size
+            break
+
+    if overlap:
+        print(
+            "Runtime event overlap deduplicated:",
+            overlap,
+            "event(s)",
+        )
+
+    return [
+        *previous,
+        *current[overlap:],
+    ]
 
 
 def _operational_summary_from_events(events):
@@ -1687,8 +1833,12 @@ def _guard_project_path(
     path: str,
     operation: str,
 ):
+    # For an active project task, relative real-workspace paths are always
+    # interpreted beneath the resolved project root.  This is a hard runtime
+    # safeguard against continuation turns drifting to the accelerator CWD.
+    bound_path = _bind_path_to_active_project_root(path)
     normalized = _normalize_tool_path(
-        path
+        bound_path
     )
 
     if not normalized:
@@ -1858,6 +2008,316 @@ def _should_expose_mcp_tools(
 
     return playwright_external_build
 
+
+
+
+# =========================================================
+# REQUEST-AWARE CAPABILITY SURFACE
+# =========================================================
+
+REQUEST_MODE_CHAT = "chat"
+REQUEST_MODE_SNIPPET = "snippet"
+REQUEST_MODE_DOCUMENT_ONLY = "document_only"
+REQUEST_MODE_PROJECT = "project"
+
+_NO_REAL_TOOL_REQUEST_MODES = {
+    REQUEST_MODE_CHAT,
+    REQUEST_MODE_SNIPPET,
+    REQUEST_MODE_DOCUMENT_ONLY,
+}
+
+_CODE_FENCE_RE = re.compile(r"```[A-Za-z0-9_+.#-]*\s*[\s\S]*?```", re.M)
+
+
+def _looks_like_pasted_code(text):
+    """Return True for clearly self-contained code supplied in the request.
+
+    This is intentionally conservative. Ambiguous requests fall back to the
+    existing project-capable surface rather than accidentally hiding tools.
+    """
+
+    value = str(text or "")
+    if _CODE_FENCE_RE.search(value):
+        return True
+
+    lines = [line.rstrip() for line in value.splitlines() if line.strip()]
+    if len(lines) < 3:
+        return False
+
+    code_signals = 0
+    signal_patterns = (
+        r"^\s*(?:def|class|function|const|let|var|interface|type|enum|public|private|protected|import|from|package)\b",
+        r"^\s*(?:if|for|while|try|catch|except|return|throw|switch)\b",
+        r"[{};]\s*$",
+        r"=>",
+        r"\b(?:console\.log|print\s*\(|System\.out\.print|logger\.)",
+    )
+
+    for line in lines[:80]:
+        if any(re.search(pattern, line) for pattern in signal_patterns):
+            code_signals += 1
+            if code_signals >= 2:
+                return True
+
+    return False
+
+
+def _has_explicit_project_context(user_prompt, current_project_path=""):
+    """Detect explicit real-project intent/context in the current request."""
+
+    if str(current_project_path or "").strip():
+        return True
+
+    value = str(user_prompt or "").lower()
+
+    project_terms = (
+        "repository",
+        "repo",
+        "codebase",
+        "workspace",
+        "project",
+        "folder",
+        "directory",
+        "existing file",
+        "source file",
+        "in this file",
+        "in the file",
+        "in my code",
+        "in our code",
+        "in the codebase",
+    )
+
+    if any(term in value for term in project_terms):
+        return True
+
+    # Creation/implementation requests commonly need a real workspace even when
+    # the user has not repeated a path in the same sentence.
+    action_patterns = (
+        r"\b(?:build|create|generate|implement|scaffold|migrate)\b.*\b(?:app|application|website|framework|project|service|api|test suite|dashboard)\b",
+        r"\b(?:modify|edit|refactor|update|change)\b.*\b(?:file|project|repo|codebase|workspace)\b",
+        r"\b(?:run|execute)\b.*\b(?:tests?|build|project|script|command)\b",
+    )
+
+    return any(re.search(pattern, value, flags=re.I) for pattern in action_patterns)
+
+
+def _request_mode(
+    user_prompt,
+    documents=None,
+    current_project_path="",
+    target_urls=None,
+):
+    """Choose the minimum real-host capability surface for this turn.
+
+    Design principle:
+    - Confidently self-contained chat/snippet/document questions get NO real
+      workspace/terminal/MCP tools.
+    - Any ambiguous or project-like request falls back to PROJECT mode, which
+      preserves the existing behavior and therefore fails safe.
+    - External URLs are not reduced to no-tool mode because live inspection may
+      legitimately require execute/MCP capabilities.
+
+    This is deterministic routing, not a second LLM/classifier call.
+    """
+
+    value = str(user_prompt or "").strip()
+    lowered = value.lower()
+    docs = list(documents or [])
+    urls = list(target_urls or [])
+
+    if _has_explicit_project_context(value, current_project_path):
+        return REQUEST_MODE_PROJECT
+
+    if urls:
+        return REQUEST_MODE_PROJECT
+
+    pasted_code = _looks_like_pasted_code(value)
+    snippet_intent = bool(
+        re.search(
+            r"(?i)\b(?:fix|debug|correct|repair|explain|review|find|identify|spot)\b[^\n]{0,80}\b(?:bug|buggy|error|issue|code|snippet|function|method|class)\b",
+            value,
+        )
+        or re.search(
+            r"(?i)\b(?:what(?:'s| is) wrong with|why (?:does|is) this)\b",
+            value,
+        )
+    )
+
+    if pasted_code and snippet_intent:
+        return REQUEST_MODE_SNIPPET
+
+    if docs:
+        # Uploaded documents are already converted to RAG/reference context
+        # before the model is invoked. Keep host tools hidden for document-only
+        # reasoning, but fall back to PROJECT for any implementation intent.
+        project_action = bool(
+            re.search(
+                r"(?i)\b(?:build|create|generate|implement|modify|edit|write|run|execute|install|migrate|scaffold)\b",
+                value,
+            )
+        )
+        if not project_action:
+            return REQUEST_MODE_DOCUMENT_ONLY
+
+    # Obvious informational/conversational questions do not need host access.
+    chat_question = bool(
+        re.match(
+            r"(?is)^\s*(?:what|why|how|when|where|who|which|can you explain|explain|tell me|compare|difference between|define)\b",
+            value,
+        )
+    )
+    no_host_action = not bool(
+        re.search(
+            r"(?i)\b(?:build|create|generate|implement|modify|edit|write|run|execute|install|migrate|scaffold|inspect|search|find in|open the|read the)\b",
+            value,
+        )
+    )
+
+    if chat_question and no_host_action:
+        return REQUEST_MODE_CHAT
+
+    # Fail-safe default: preserve current project-capable behavior.
+    return REQUEST_MODE_PROJECT
+
+
+
+def _substantial_requirement_audit_needed(
+    user_prompt,
+    request_mode=REQUEST_MODE_PROJECT,
+):
+    """Deterministically identify substantial implementation specifications.
+
+    This adds no planner/classifier LLM call. It does not try to understand
+    requirement semantics; it only decides when the existing parent/write
+    worker must use the structured requirement-completion contract before host
+    validation.
+    """
+
+    if str(request_mode or "") != REQUEST_MODE_PROJECT:
+        return False
+
+    value = str(user_prompt or "").strip()
+    if not value:
+        return False
+
+    lowered = value.lower()
+
+    implementation_intent = bool(
+        re.search(
+            r"(?i)\b(?:build|create|generate|implement|scaffold|migrate|"
+            r"develop|add|modify|update)\b",
+            value,
+        )
+    )
+
+    if not implementation_intent:
+        return False
+
+    lines = [
+        line.strip()
+        for line in value.splitlines()
+        if line.strip()
+    ]
+
+    explicit_items = sum(
+        1
+        for line in lines
+        if re.match(
+            r"^(?:\d+[.)]|[-*+]\s+|[A-Za-z][.)]\s+)",
+            line,
+        )
+    )
+
+    strong_requirement_language = any(
+        token in lowered
+        for token in (
+            "requirements:",
+            "requirements",
+            "must ",
+            "must:",
+            "at minimum",
+            "acceptance criteria",
+            "validation requirements",
+            "final response must",
+        )
+    )
+
+    return bool(
+        explicit_items >= 4
+        or len(value) >= 1400
+        or (strong_requirement_language and len(lines) >= 8)
+    )
+
+
+def _requirement_completion_contract():
+    """Runtime prompt contract for substantial project implementation."""
+
+    return """
+RUNTIME REQUIREMENT COMPLETION AUDIT (required before first host validation):
+- This is a substantial implementation specification.
+- The coherent write worker must compare its completed files against EVERY
+  explicit requirement in its delegated objective before returning.
+- Its final worker response must contain exactly these audit fields:
+  REQUIREMENTS_AUDIT: PASS|FAIL
+  REQUIREMENTS_CHECKED: <integer>
+  MISSING_REQUIREMENTS: None|<concise missing items>
+- PASS means no explicit requested endpoint/behavior/file/test scenario or
+  explicit prohibition is knowingly missing.
+- If the audit is FAIL, finish the missing implementation in the SAME coherent
+  write phase when ownership permits. Do not launch validation merely to
+  discover omissions already visible from the specification.
+- The parent must not launch the first execute/validator phase until the write
+  worker reports REQUIREMENTS_AUDIT: PASS, unless the worker reports a concrete
+  capability/ownership blocker.
+- Do not create a separate read_only/reviewer agent just for this audit.
+- This audit is not a claim that runtime behavior is correct. Host validation
+  is still required after the requirement audit passes.
+""".strip()
+
+
+def _request_mode_uses_real_tools(request_mode):
+    return str(request_mode or REQUEST_MODE_PROJECT) not in _NO_REAL_TOOL_REQUEST_MODES
+
+
+def _request_mode_prompt(request_mode):
+    """Hard behavioral addendum matching the Python-enforced tool surface."""
+
+    mode = str(request_mode or REQUEST_MODE_PROJECT)
+
+    if mode == REQUEST_MODE_SNIPPET:
+        return """
+CURRENT REQUEST MODE: SNIPPET_ONLY
+- The user supplied the code needed to answer this request directly.
+- Do NOT inspect or search the real repository/workspace.
+- Do NOT delegate to task() merely to analyze the snippet.
+- Do NOT run host commands unless the user explicitly asked to execute code.
+- Diagnose the supplied code directly and return the smallest correct fix.
+""".strip()
+
+    if mode == REQUEST_MODE_CHAT:
+        return """
+CURRENT REQUEST MODE: CHAT_ONLY
+- Answer from the supplied conversation/model context.
+- Do NOT inspect/search the real repository or run host commands.
+- Do NOT delegate a subagent merely to answer an informational question.
+""".strip()
+
+    if mode == REQUEST_MODE_DOCUMENT_ONLY:
+        return """
+CURRENT REQUEST MODE: DOCUMENT_ONLY
+- The relevant uploaded document/RAG context is already supplied below.
+- Do NOT search the real repository/workspace for those uploads.
+- Do NOT run host commands or delegate project workers unless the user changes
+  the request into an implementation/project task.
+""".strip()
+
+    return """
+CURRENT REQUEST MODE: PROJECT_CAPABLE
+- Real workspace/terminal capabilities are available under the existing safety,
+  ownership, validation, and HITL policies.
+- Still use the minimum capability necessary; tool availability is not a reason
+  to inspect broadly.
+""".strip()
 
 
 # =========================================================
@@ -3022,6 +3482,33 @@ def _record_validator(command, cwd, result):
         }
 
 
+def _annotate_validation_completion_gate(command, result):
+    """Attach a deterministic stop signal after a successful validator.
+
+    The model still decides whether the overall objective has unresolved work,
+    but it must not launch a read-only/review worker merely to reconfirm a
+    validator that already passed with no intervening mutation.
+    """
+
+    if not (
+        _looks_like_validation_command(command)
+        and isinstance(result, dict)
+        and result.get("success") is True
+    ):
+        return result
+
+    annotated = dict(result)
+    annotated["validation_success_gate"] = True
+    annotated["next_action_policy"] = (
+        "This validator passed after the latest workspace mutation. If the "
+        "current requested objective has no other unresolved requirement, "
+        "finish now. Do not delegate read_only/execute work, inspect test "
+        "caches/reports, or rerun/reconfirm already-read files merely to prove "
+        "the same success again."
+    )
+    return annotated
+
+
 def _validator_limit_reached(command, cwd):
     record = _VALIDATION_STATE["failures"].get(
         _validator_key(command, cwd),
@@ -3774,6 +4261,68 @@ def _force_noninteractive_playwright_reporter(command: str) -> str:
 
 
 
+
+def _normalize_project_local_python_invocation(command: str) -> str:
+    """Normalize simple project-local venv Python commands for Windows.
+
+    Hosted models commonly emit PowerShell call-operator syntax such as::
+
+        & '.\\.venv\\Scripts\\python.exe' -m pytest
+
+    The underlying terminal boundary may execute command text through ``cmd``
+    rather than a PowerShell parser, making that otherwise valid PowerShell
+    syntax fail before Python starts. Convert only a *simple* local ``.venv``
+    Python invocation into an explicit ``cmd /c`` command.
+
+    Already-explicit ``cmd``/``powershell`` commands and compound shell
+    expressions are preserved. This is command-shell normalization only; cwd,
+    environment guards, HITL, validation accounting, and timeout policy remain
+    unchanged.
+    """
+
+    value = str(command or "").strip()
+
+    if not value:
+        return value
+
+    lowered = value.lower()
+
+    if (
+        lowered.startswith("cmd /c ")
+        or lowered.startswith("cmd.exe /c ")
+        or lowered.startswith("powershell ")
+        or lowered.startswith("powershell.exe ")
+    ):
+        return value
+
+    match = re.fullmatch(
+        r"""(?is)\s*
+        (?:&\s*)?
+        (?P<q>["']?)
+        (?P<exe>(?:\.[\\/])?\.venv[\\/]Scripts[\\/]python\.exe)
+        (?P=q)
+        (?P<args>\s+.*)?
+        \s*$""",
+        value,
+        flags=re.X,
+    )
+
+    if not match:
+        return value
+
+    args = str(match.group("args") or "").strip()
+
+    # Do not reinterpret a compound shell expression. The model must choose an
+    # explicit shell for those; this helper owns only one finite Python command.
+    if re.search(r"[;&|]", args):
+        return value
+
+    normalized_exe = r".venv\Scripts\python.exe"
+    body = normalized_exe + (f" {args}" if args else "")
+
+    return f'cmd /c "{body}"'
+
+
 def _normalize_powershell_validation_command(command: str) -> str:
     """Repair common model-produced PowerShell chaining mistakes.
 
@@ -4100,12 +4649,14 @@ def native_run_command(
     """
 
     original_command = _force_noninteractive_playwright_reporter(
-        _normalize_powershell_validation_command(
-            _normalize_windows_validation_command(
-                str(
-                    command
-                    or ""
-                ).strip()
+        _normalize_project_local_python_invocation(
+            _normalize_powershell_validation_command(
+                _normalize_windows_validation_command(
+                    str(
+                        command
+                        or ""
+                    ).strip()
+                )
             )
         )
     )
@@ -4176,9 +4727,15 @@ def native_run_command(
         return {
             "success": True,
             "cached_validation": True,
+            "validation_success_gate": True,
             "command": original_command,
             "cwd": str(cwd or "").strip(),
             "message": "Identical validator already passed after the latest filesystem mutation; command not executed again.",
+            "next_action_policy": (
+                "If the requested objective has no other unresolved requirement, "
+                "finish now. Do not delegate another worker or inspect caches to "
+                "reconfirm this already-green validator."
+            ),
         }
 
     if _validator_limit_reached(original_command, cwd):
@@ -4314,6 +4871,10 @@ def native_run_command(
     ):
         bounded = _bound_command_result(preview)
         _record_validator(original_command, effective_cwd, bounded)
+        bounded = _annotate_validation_completion_gate(
+            original_command,
+            bounded,
+        )
         _emit_runtime_event(
             "command_finished",
             command=original_command,
@@ -4362,6 +4923,10 @@ def native_run_command(
                 resolution="ui_supplied_result",
             )
             _record_validator(original_command, effective_cwd, supplied_result)
+            supplied_result = _annotate_validation_completion_gate(
+                original_command,
+                supplied_result,
+            )
             _emit_runtime_event(
                 "command_finished",
                 command=original_command,
@@ -4420,6 +4985,10 @@ def native_run_command(
         )
     )
     _record_validator(original_command, effective_cwd, executed_result)
+    executed_result = _annotate_validation_completion_gate(
+        original_command,
+        executed_result,
+    )
     _emit_runtime_event(
         "command_finished",
         command=original_command,
@@ -4738,12 +5307,30 @@ MAX_ARTIFACT_FILE_BYTES = max(
 )
 
 
+_ARTIFACT_NEGATIVE_RE = re.compile(
+    r"(?i)\b(?:"
+    r"do\s+not|don't|dont|without|no|skip|disable|avoid"
+    r")\b[^\n\r.!?]{0,80}\b(?:"
+    r"zip|zipped|archive|package(?:d|ing)?|download(?:able)?"
+    r")\b"
+)
+
+
 def _artifact_requested(prompt):
-    """Return True only when the user explicitly asks for a downloadable package."""
+    """Return True only for positive downloadable-package intent.
+
+    Explicit negative instructions such as ``Do not create a ZIP`` always win.
+    Merely mentioning the word ZIP/package inside a prohibition must never
+    activate the runtime packager.
+    """
+
+    value = str(prompt or "")
+
+    if _ARTIFACT_NEGATIVE_RE.search(value):
+        return False
+
     return bool(
-        _ARTIFACT_REQUEST_RE.search(
-            str(prompt or "")
-        )
+        _ARTIFACT_REQUEST_RE.search(value)
     )
 
 
@@ -4898,8 +5485,12 @@ def _package_project_artifact(project_root):
 
 def build_native_tools(
     enable_mcp=True,
+    request_mode=REQUEST_MODE_PROJECT,
 ):
-    """Return the controlled QE capability surface for Deep Agents."""
+    """Return the minimum controlled capability surface for this request."""
+
+    if not _request_mode_uses_real_tools(request_mode):
+        return []
 
     tools = [
         StructuredTool.from_function(
@@ -4972,7 +5563,9 @@ def build_native_tools(
                 "PowerShell: do not use Linux inspection commands such as ls "
                 "or pwd. Never create/edit files through the terminal; use the "
                 "filesystem tools. For chained Windows npm validators, use "
-                "cmd /c \"cmd1 && cmd2\" so later stages are fail-fast. Playwright "
+                "cmd /c \"cmd1 && cmd2\" so later stages are fail-fast. For "
+                "project-local Python validation, prefer "
+                "cmd /c \".venv\\\\Scripts\\\\python.exe -m pytest\". Playwright "
                 "test commands are forced to a non-interactive line reporter unless "
                 "a reporter is explicitly supplied. Test execution automatically "
                 "receives an extended bounded timeout. Python policy decides whether "
@@ -5948,6 +6541,7 @@ def _build_system_prompt(
     runtime_skill_context="",
     approved_workspaces=None,
     enable_mcp_tools=False,
+    request_mode=REQUEST_MODE_PROJECT,
 ):
     enabled_mcp = []
     if enable_mcp_tools:
@@ -6015,6 +6609,18 @@ Deep Agents scratch StateBackend. The REAL filesystem is authoritative.
 
 VALIDATION / COMPLETION DISCIPLINE
 - Every successful real-workspace mutation makes earlier validation stale.
+- For substantial implementation specifications, the runtime may append a
+  RUNTIME REQUIREMENT COMPLETION AUDIT contract to the current objective.
+  Enforce that contract BEFORE first host validation. A coherent write worker
+  must self-audit every explicit requested behavior/file/test scenario and
+  return REQUIREMENTS_AUDIT: PASS before execute/test delegation. If it reports
+  missing requirements, keep the missing implementation in that same coherent
+  write phase when possible. Do NOT create a separate review/read_only worker
+  merely to perform this audit.
+- A green test command proves only what the current tests cover. It does not
+  override a known requirement-audit gap. Conversely, once REQUIREMENTS_AUDIT
+  is PASS and the complete requested validator is green after the latest
+  mutation, do not start a post-success review cycle.
 - LOCAL VALIDATION DIAGNOSTICS are intentionally stricter than external-target
   investigation. When a local validator fails, inspect the directly implicated
   config/source files first. If those files already reveal a deterministic root
@@ -6026,6 +6632,10 @@ VALIDATION / COMPLETION DISCIPLINE
   merely to reconfirm a mismatch already visible in configuration.
 - After the final mutation, run the smallest relevant validator exactly once.
 - If it passes and no later mutation occurs, FINISH.
+- A successful final validator is sufficient evidence for that requested
+  validation. Do NOT spawn a read_only/execute/general-purpose subagent merely
+  to reread the same files, inspect .pytest_cache/test-results/reports, or
+  reconfirm the already-green result.
 - Never rerun an identical successful validator without an intervening mutation;
   the tool layer returns cached success evidence instead.
 - If validation fails, the parent must not mutate project files. Register the
@@ -6042,6 +6652,9 @@ VALIDATION / COMPLETION DISCIPLINE
 - Required completion order: final mutation -> validation -> PASS -> no more mutation -> DONE.
 
 - DOWNLOADABLE ARTIFACT POLICY:
+  - Explicit negative artifact instructions in the CURRENT request (for example
+    "do not create a ZIP", "without packaging", or "no archive") override any
+    mention of ZIP/package elsewhere and disable runtime packaging for that run.
   - Never delegate ZIP/archive creation to task(), execute workers, or shell commands.
   - Never use PowerShell Compress-Archive, System.IO.Compression, Python zipfile,
     tar, 7z, or any other command to create a user-downloadable archive.
@@ -6205,6 +6818,9 @@ CORE BEHAVIOR
   write->execute lifecycle are structurally enforced.
 - The parent may use run_command directly only for ONE isolated finite
   validator when no additional validation/setup/diagnostic command is expected.
+- When that isolated validator passes and the requested objective has no other
+  unresolved requirement, the parent must answer immediately. Do not delegate
+  a post-success review worker or inspect generated test caches/reports.
 - If the planned validation phase requires TWO OR MORE host commands (for
   example static validation + environment check + service startup/runtime
   verification), delegate that entire phase to exactly ONE execute subagent.
@@ -6281,6 +6897,13 @@ STATE AND CONTINUATION
 - No _qe_generation_state.json, custom generation manifest, FILE protocol, bulk
   generation/debug engine, or custom coding state machine is used.
 """.strip()
+
+    # Request-aware capability policy is deterministic and mirrors the actual
+    # Python tool surface built for this invocation.
+    prompt += (
+        "\n\n"
+        + _request_mode_prompt(request_mode)
+    )
 
 # QE-specific policy layered over Deep Agents' native task/subagent system.
     prompt += (
@@ -6652,6 +7275,19 @@ WRITE WORKER COMPLETION DISCIPLINE
   required type packages, route references, shared types, and obvious JSX/TS
   structural integrity. This is not host validation and must not expand into a
   repeated whole-project review loop.
+- For a substantial delegated specification, perform a bounded
+  REQUIREMENT-COMPLETION AUDIT before returning. Compare the implementation
+  against every explicit requested behavior, endpoint/interface, required file,
+  required test scenario, and explicit prohibition in your delegated objective.
+  Do not infer that "tests exist" means all requested scenarios exist.
+- End the worker response with:
+  REQUIREMENTS_AUDIT: PASS|FAIL
+  REQUIREMENTS_CHECKED: <integer>
+  MISSING_REQUIREMENTS: None|<concise missing items>
+  PASS is allowed only when no explicit requirement is knowingly omitted.
+- If the audit finds an omission inside your ownership scope, complete it in
+  this SAME coherent write phase before returning. Do not leave obvious
+  specification gaps for pytest to discover later.
 - For a new multi-file implementation, keep tightly coupled files in THIS SAME
   worker context. Decide shared interfaces once, then create the files
   sequentially with workspace_write_file/workspace_write_file_chunk.
@@ -6752,6 +7388,12 @@ EXECUTION GATING
 - Run tests only after prerequisites pass.
 - On Windows, chain npm validators only with fail-fast cmd syntax such as
   cmd /c "npm run typecheck && npm run test:chromium".
+- On Windows, invoke the project-local Python virtual environment with
+  cmd syntax, for example:
+  cmd /c ".venv\\Scripts\\python.exe -m pytest"
+  Do not emit PowerShell call-operator syntax such as
+  & '.\\.venv\\Scripts\\python.exe' -m pytest for a bare validator. The
+  Python runtime also normalizes that simple form defensively before execution.
 - For Playwright test execution, use --reporter=line unless the delegated task
   explicitly requires another non-interactive reporter. Never use Playwright UI
   mode, show-report, or an auto-opening HTML reporter for autonomous validation.
@@ -6870,6 +7512,7 @@ def _build_agent(
     enable_mcp_tools=True,
     enable_native_skills=True,
     runtime_skill_context="",
+    request_mode=REQUEST_MODE_PROJECT,
 ):
     """Build the Deep Agents harness around our controlled QE tools."""
 
@@ -6878,6 +7521,7 @@ def _build_agent(
     tools = (
         build_native_tools(
             enable_mcp=bool(enable_mcp_tools),
+            request_mode=request_mode,
         )
         if enable_tools
         else []
@@ -6898,7 +7542,7 @@ def _build_agent(
             ),
             runtime_skill_context=runtime_skill_context,
         )
-        if enable_tools
+        if tools
         else []
     )
 
@@ -6920,9 +7564,14 @@ def _build_agent(
         # silently injecting its default unrestricted general-purpose worker.
         kwargs["subagents"] = capability_subagents
 
-    if enable_native_skills and backend is not None:
-        # This activates Deep Agents' built-in SkillsMiddleware. Skill contents
-        # themselves are seeded into StateBackend via invoke(files=...).
+    if (
+        enable_native_skills
+        and backend is not None
+        and _request_mode_uses_real_tools(request_mode)
+    ):
+        # Native skills are valuable for substantial project work. Obvious
+        # chat/snippet/document-only fast paths deliberately avoid skill
+        # discovery so simple requests remain direct and low-latency.
         kwargs["skills"] = [
             NATIVE_SKILLS_VIRTUAL_ROOT
         ]
@@ -8275,6 +8924,7 @@ def _build_pending_approval(
     runtime_skills=None,
     runtime_skill_context="",
     execution_events=None,
+    request_mode=REQUEST_MODE_PROJECT,
 ):
     value = (
         interrupt_info.get(
@@ -8349,6 +8999,10 @@ def _build_pending_approval(
             "runtime_skill_context": str(
                 runtime_skill_context
                 or ""
+            ),
+            "request_mode": str(
+                request_mode
+                or REQUEST_MODE_PROJECT
             ),
             "execution_events": [
                 dict(item)
@@ -8435,11 +9089,10 @@ def generic_agent(
             "selected_skills": [],
             "rag_sources": [],
             "tools_used": [],
-            "tools_enabled": bool(
-                enable_tools
-            ),
+            "tools_enabled": False,
             "pending_approval": None,
             "execution_mode": "deep_agent",
+            "request_mode": REQUEST_MODE_CHAT,
             "tool_engine": "deepagents",
             "thread_id": "",
             "checkpoint_backend": "",
@@ -8530,8 +9183,17 @@ def generic_agent(
         if item.get("name")
     ]
 
-    enable_mcp_tools = _should_expose_mcp_tools(
-        user_prompt
+    request_mode = _request_mode(
+        user_prompt=user_prompt,
+        documents=documents,
+        current_project_path=current_project_path,
+        target_urls=target_urls,
+    )
+
+    enable_mcp_tools = (
+        _should_expose_mcp_tools(user_prompt)
+        if _request_mode_uses_real_tools(request_mode)
+        else False
     )
 
     system_prompt = _build_system_prompt(
@@ -8539,6 +9201,7 @@ def generic_agent(
         runtime_skill_context=runtime_skill_context,
         approved_workspaces=approved_workspaces,
         enable_mcp_tools=enable_mcp_tools,
+        request_mode=request_mode,
     )
 
     llm = get_llm(
@@ -8555,6 +9218,7 @@ def generic_agent(
         enable_mcp_tools=enable_mcp_tools,
         enable_native_skills=bool(native_skill_files),
         runtime_skill_context=runtime_skill_context,
+        request_mode=request_mode,
     )
 
     config = {
@@ -8596,8 +9260,12 @@ def generic_agent(
         backend,
     )
     print(
+        "Request mode:",
+        request_mode,
+    )
+    print(
         "Tools enabled:",
-        bool(enable_tools),
+        bool(enable_tools and _request_mode_uses_real_tools(request_mode)),
     )
     print(
         "MCP tools exposed:",
@@ -8690,6 +9358,40 @@ def generic_agent(
             repair_continuation_requested,
         )
 
+    # A fresh task-scoped LangGraph run may recover its project root from chat
+    # history/project memory rather than from the current terse continuation.
+    # Re-inject that resolved root explicitly so the model never has to infer
+    # where "." should point.  Python independently enforces the same binding.
+    if (
+        effective_project_root
+        and _request_mode_uses_real_tools(request_mode)
+    ):
+        user_prompt = (
+            user_prompt
+            + "\n\nRUNTIME ACTIVE PROJECT ROOT (authoritative):\n"
+            + str(effective_project_root)
+            + "\nAll workspace_* operations for this project must target this "
+              "root or paths beneath it. Do not use the accelerator/process "
+              "working directory as project state. Pass this exact root as "
+              "run_command.cwd for project validation."
+        )
+
+    requirement_audit_required = _substantial_requirement_audit_needed(
+        user_prompt,
+        request_mode=request_mode,
+    )
+
+    if requirement_audit_required:
+        user_prompt = (
+            user_prompt
+            + "\n\n"
+            + _requirement_completion_contract()
+        )
+        print(
+            "Requirement completion audit:",
+            "required",
+        )
+
     if target_urls:
         user_prompt = (
             user_prompt
@@ -8700,9 +9402,13 @@ def generic_agent(
               "capability is available. Keep that investigation bounded."
         )
 
-    recommended_skills = _recommended_native_skill_names(
-        user_prompt,
-        available_native_skills,
+    recommended_skills = (
+        _recommended_native_skill_names(
+            user_prompt,
+            available_native_skills,
+        )
+        if _request_mode_uses_real_tools(request_mode)
+        else []
     )
     user_prompt = _append_runtime_skill_hints(
         user_prompt,
@@ -8794,6 +9500,11 @@ def generic_agent(
             )
         )
 
+    project_root_token = _activate_project_root(
+        effective_project_root
+        if _request_mode_uses_real_tools(request_mode)
+        else ""
+    )
     runtime_observability_token = _begin_runtime_observability(
         resolved_thread_id
     )
@@ -8803,8 +9514,9 @@ def generic_agent(
             "messages": input_messages,
         }
 
-        if native_skill_files:
-            # Required by StateBackend-backed native Deep Agents skills.
+        if native_skill_files and _request_mode_uses_real_tools(request_mode):
+            # Required by StateBackend-backed native Deep Agents skills. Simple
+            # no-real-tool modes intentionally skip skill filesystem seeding.
             invoke_payload["files"] = native_skill_files
 
         result = agent.invoke(
@@ -8849,6 +9561,7 @@ def generic_agent(
         )
         execution_events = _runtime_events(resolved_thread_id)
         _end_runtime_observability(runtime_observability_token)
+        _deactivate_project_root(project_root_token)
 
         return {
             "response": (
@@ -8866,10 +9579,11 @@ def generic_agent(
             "rag_sources": rag_sources,
             "tools_used": error_tools_used,
             "tools_enabled": bool(
-                enable_tools
+                enable_tools and _request_mode_uses_real_tools(request_mode)
             ),
             "pending_approval": None,
             "execution_mode": "deep_agent",
+            "request_mode": request_mode,
             "tool_engine": "deepagents",
             "thread_id": resolved_thread_id,
             "checkpoint_backend": backend,
@@ -8885,6 +9599,7 @@ def generic_agent(
 
     execution_events = _runtime_events(resolved_thread_id)
     _end_runtime_observability(runtime_observability_token)
+    _deactivate_project_root(project_root_token)
 
     snapshot = agent.get_state(
         config
@@ -8940,6 +9655,7 @@ def generic_agent(
         runtime_skills=runtime_skill_metadata,
         runtime_skill_context=runtime_skill_context,
         execution_events=execution_events,
+        request_mode=request_mode,
     )
 
     last_ai = _last_ai_message(
@@ -9037,10 +9753,11 @@ def generic_agent(
         "rag_sources": rag_sources,
         "tools_used": tools_used,
         "tools_enabled": bool(
-            enable_tools
+            enable_tools and _request_mode_uses_real_tools(request_mode)
         ),
         "pending_approval": pending_approval,
         "execution_mode": "deep_agent",
+        "request_mode": request_mode,
         "tool_engine": "deepagents",
         "thread_id": resolved_thread_id,
         "checkpoint_backend": backend,
@@ -9133,6 +9850,11 @@ def resume_generic_agent(
         if isinstance(item, dict) and str(item.get("name", "") or "").strip()
     ]
 
+    request_mode = str(
+        state.get("request_mode", REQUEST_MODE_PROJECT)
+        or REQUEST_MODE_PROJECT
+    )
+
     if not system_prompt:
         system_prompt = _build_system_prompt(
             runtime_skill_context=runtime_skill_context,
@@ -9146,6 +9868,7 @@ def resume_generic_agent(
                     False,
                 )
             ),
+            request_mode=request_mode,
         )
 
     llm = get_llm(
@@ -9172,6 +9895,7 @@ def resume_generic_agent(
         enable_mcp_tools=enable_mcp_tools,
         enable_native_skills=bool(native_skill_files),
         runtime_skill_context=runtime_skill_context,
+        request_mode=request_mode,
     )
 
     config = {
@@ -9212,6 +9936,16 @@ def resume_generic_agent(
             "can resolve Command(resume=...) against the persisted thread."
         )
 
+    resume_project_root = str(
+        state.get("project_root", "")
+        or _load_task_metadata(thread_id).get("project_root", "")
+        or ""
+    ).strip()
+    project_root_token = _activate_project_root(
+        resume_project_root
+        if _request_mode_uses_real_tools(request_mode)
+        else ""
+    )
     runtime_observability_token = _begin_runtime_observability(thread_id)
 
     try:
@@ -9243,6 +9977,7 @@ def resume_generic_agent(
         )
         execution_events = _runtime_events(thread_id)
         _end_runtime_observability(runtime_observability_token)
+        _deactivate_project_root(project_root_token)
 
         return {
             "response": (
@@ -9263,6 +9998,7 @@ def resume_generic_agent(
             "tools_enabled": True,
             "pending_approval": None,
             "execution_mode": "deep_agent",
+            "request_mode": request_mode,
             "tool_engine": "deepagents",
             "thread_id": thread_id,
             "checkpoint_backend": backend,
@@ -9273,6 +10009,7 @@ def resume_generic_agent(
 
     current_execution_events = _runtime_events(thread_id)
     _end_runtime_observability(runtime_observability_token)
+    _deactivate_project_root(project_root_token)
 
     previous_execution_events = [
         dict(item)
@@ -9283,10 +10020,10 @@ def resume_generic_agent(
     # Preserve runtime truth across multiple HITL resume segments. Each resume
     # starts a fresh in-memory event collector, so prior evidence must be carried
     # forward explicitly rather than discarded.
-    execution_events = [
-        *previous_execution_events,
-        *current_execution_events,
-    ]
+    execution_events = _merge_runtime_event_segments(
+        previous_execution_events,
+        current_execution_events,
+    )
 
     snapshot = agent.get_state(
         config
@@ -9376,6 +10113,7 @@ def resume_generic_agent(
         runtime_skills=runtime_skill_metadata,
         runtime_skill_context=runtime_skill_context,
         execution_events=execution_events,
+        request_mode=request_mode,
     )
 
     last_ai = _last_ai_message(
@@ -9498,6 +10236,7 @@ def resume_generic_agent(
         "tools_enabled": True,
         "pending_approval": pending_approval,
         "execution_mode": "deep_agent",
+        "request_mode": request_mode,
         "tool_engine": "deepagents",
         "thread_id": thread_id,
         "checkpoint_backend": backend,

@@ -1,0 +1,225 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - button [ref=e8] [cursor=pointer]
+      - navigation [ref=e11]:
+        - list [ref=e12]:
+          - listitem [ref=e13]:
+            - list [ref=e14]:
+              - listitem [ref=e15]:
+                - link [ref=e16] [cursor=pointer]:
+                  - /url: /
+                  - paragraph [ref=e20]: Home
+              - listitem [ref=e21]:
+                - generic [ref=e23]:
+                  - button [expanded] [ref=e24] [cursor=pointer]
+                  - paragraph [ref=e35]: Workouts
+                  - list:
+                    - listitem
+                    - listitem
+                    - listitem
+                    - listitem
+              - listitem [ref=e36]:
+                - link [ref=e37] [cursor=pointer]:
+                  - /url: /routines
+                  - paragraph [ref=e41]: Routines
+              - listitem [ref=e42]:
+                - generic [ref=e44]:
+                  - button [expanded] [ref=e45] [cursor=pointer]
+                  - paragraph [ref=e63]: Tools
+                  - list:
+                    - listitem
+                    - listitem
+                    - listitem
+              - listitem [ref=e64]:
+                - link [ref=e65] [cursor=pointer]:
+                  - /url: /articles
+                  - paragraph [ref=e69]: Articles
+              - listitem [ref=e70]:
+                - link [ref=e71] [cursor=pointer]:
+                  - /url: /auth/signin
+                  - paragraph [ref=e75]: Login
+              - listitem [ref=e76]:
+                - link [ref=e77] [cursor=pointer]:
+                  - /url: /gopremium
+                  - paragraph [ref=e81]: Register
+              - listitem [ref=e82]:
+                - link "Build my workout in the workout generator" [ref=e84] [cursor=pointer]:
+                  - /url: /workout-generator?mw_entry_id=ff29a51d-bf40-493b-b08f-812e8b6632e9&mw_entry_exp=navigation_generator_cta_v1&mw_entry_var=a
+                  - generic [ref=e89]: Build
+    - generic [ref=e90]:
+      - generic [ref=e92]:
+        - link [ref=e93] [cursor=pointer]:
+          - /url: /
+          - img "MuscleWiki" [ref=e94]
+        - generic [ref=e102]:
+          - link "Generator Try it out now" [ref=e103] [cursor=pointer]:
+            - /url: /generator
+            - generic [ref=e105]:
+              - generic [ref=e106]: Generator
+              - generic [ref=e107]: Try it out now
+          - button "English flag English" [ref=e114] [cursor=pointer]:
+            - img "English flag" [ref=e115]: 🇺🇸
+            - generic [ref=e116]: English
+          - generic [ref=e119]:
+            - generic [ref=e120]: Search
+            - textbox "Search" [ref=e122]
+          - button "Open user menu" [ref=e124] [cursor=pointer]
+          - 'button "Theme: System. Switch to Light." [ref=e128] [cursor=pointer]'
+      - main [ref=e133]:
+        - heading "MuscleWiki - Free Exercise Library | Interactive Muscle Map" [level=1] [ref=e134]
+        - generic [ref=e135]:
+          - generic [ref=e283]:
+            - link "Remove Ads" [ref=e284] [cursor=pointer]:
+              - /url: /gopremium
+            - link "10% discount on Gaspari products using code MUSCLEWIKI10" [ref=e288] [cursor=pointer]:
+              - /url: https://gasparinutrition.com/MUSCLEWIKI10
+              - img "10% discount on Gaspari products using code MUSCLEWIKI10" [ref=e289]
+          - generic [ref=e292]:
+            - generic [ref=e294]:
+              - generic [ref=e295]:
+                - switch "Male" [checked] [ref=e296] [cursor=pointer]:
+                  - generic [ref=e297]: Gender Selector
+                - generic [ref=e298]: Male
+              - generic [ref=e299]:
+                - switch "Advanced" [ref=e300] [cursor=pointer]
+                - generic [ref=e301]: Advanced
+              - generic [ref=e302]:
+                - switch "Joints" [ref=e303] [cursor=pointer]
+                - generic [ref=e304]: Joints
+            - region [ref=e307]:
+              - generic [ref=e308]:
+                - heading "Categories" [level=3] [ref=e309]
+                - generic [ref=e310]:
+                  - heading [level=3] [ref=e311]:
+                    - button "Equipment" [expanded] [ref=e312] [cursor=pointer]
+                  - generic [ref=e318]:
+                    - generic [ref=e319]:
+                      - checkbox "Featured" [checked] [ref=e320]
+                      - generic [ref=e321]: Featured
+                    - generic [ref=e330]:
+                      - checkbox "Barbell" [ref=e331]
+                      - generic [ref=e332]: Barbell
+                    - generic [ref=e342]:
+                      - checkbox "Dumbbells" [ref=e343]
+                      - generic [ref=e344]: Dumbbells
+                    - generic [ref=e351]:
+                      - checkbox "Bodyweight" [ref=e352]
+                      - generic [ref=e353]: Bodyweight
+                    - generic [ref=e358]:
+                      - checkbox "Machine" [ref=e359]
+                      - generic [ref=e360]: Machine
+                    - generic [ref=e370]:
+                      - checkbox "Medicine Ball" [ref=e371]
+                      - generic [ref=e372]: Medicine Ball
+                    - generic [ref=e377]:
+                      - checkbox "Kettlebells" [ref=e378]
+                      - generic [ref=e379]: Kettlebells
+                    - generic [ref=e382]:
+                      - checkbox "Stretches" [ref=e383]
+                      - generic [ref=e384]: Stretches
+                    - generic [ref=e392]:
+                      - checkbox "Cables" [ref=e393]
+                      - generic [ref=e394]: Cables
+                    - generic [ref=e403]:
+                      - checkbox "Band" [ref=e404]
+                      - generic [ref=e405]: Band
+                    - generic [ref=e410]:
+                      - checkbox "Plate" [ref=e411]
+                      - generic [ref=e412]: Plate
+                    - generic [ref=e419]:
+                      - checkbox "TRX" [ref=e420]
+                      - generic [ref=e421]: TRX
+                    - generic [ref=e430]:
+                      - checkbox "Yoga" [ref=e431]
+                      - generic [ref=e432]: Yoga
+                    - generic [ref=e442]:
+                      - checkbox "Bosu Ball" [ref=e443]
+                      - generic [ref=e444]: Bosu Ball
+                    - generic [ref=e448]:
+                      - checkbox "Cardio" [ref=e449]
+                      - generic [ref=e450]: Cardio
+                    - generic [ref=e455]:
+                      - checkbox "Smith Machine" [ref=e456]
+                      - generic [ref=e457]: Smith Machine
+                    - generic [ref=e477]:
+                      - checkbox "Recovery" [disabled] [ref=e478]
+                      - generic [ref=e479]: Recovery
+                    - generic [ref=e483]:
+                      - checkbox "Pilates" [ref=e484]
+                      - generic [ref=e485]: Pilates
+                - generic [ref=e497]:
+                  - link "Remove Ads" [ref=e498] [cursor=pointer]:
+                    - /url: /gopremium
+                  - link "Nuobell Adjustable Dumbbells - Transform Your Home Gym With A 5% Discount Using Code MUSCLEWIKI5" [ref=e502] [cursor=pointer]:
+                    - /url: https://nuoathletics.com/?sca_ref=8627443.bVttYbKakdwMzQ&sca_source=website
+                    - img "Nuobell Adjustable Dumbbells - Transform Your Home Gym With A 5% Discount Using Code MUSCLEWIKI5" [ref=e503]
+  - contentinfo [ref=e506]:
+    - generic [ref=e507]:
+      - heading "simplify your workout" [level=3] [ref=e509]
+      - generic [ref=e510]:
+        - generic [ref=e511]:
+          - paragraph [ref=e512]: © 2026 MuscleWiki SEZC Some rights reserved..
+          - navigation "Footer" [ref=e513]:
+            - link "Terms" [ref=e514] [cursor=pointer]:
+              - /url: /terms
+            - link "| Privacy Policy" [ref=e515] [cursor=pointer]:
+              - /url: /privacy-policy
+              - generic [ref=e516]: "|"
+              - text: Privacy Policy
+            - link "| API" [ref=e517] [cursor=pointer]:
+              - /url: https://api.musclewiki.com
+              - generic [ref=e518]: "|"
+              - text: API
+            - link "| About" [ref=e519] [cursor=pointer]:
+              - /url: /about
+              - generic [ref=e520]: "|"
+              - text: About
+        - generic [ref=e521]:
+          - link "App Store" [ref=e522] [cursor=pointer]:
+            - /url: https://apps.apple.com/us/app/musclewiki-fitness/id1096827640
+          - link "Google Play" [ref=e550] [cursor=pointer]:
+            - /url: https://play.google.com/store/apps/details?id=com.musclewiki.macro&hl=en&gl=US
+        - generic [ref=e569]:
+          - link "YouTube" [ref=e570] [cursor=pointer]:
+            - /url: https://www.youtube.com/@musclewiki
+          - link "Instagram" [ref=e574] [cursor=pointer]:
+            - /url: https://www.instagram.com/musclewiki/
+          - link "Twitter" [ref=e578] [cursor=pointer]:
+            - /url: https://x.com/musclewiki
+          - link "Facebook" [ref=e582] [cursor=pointer]:
+            - /url: https://www.facebook.com/musclewiki
+  - contentinfo [ref=e587]:
+    - generic [ref=e588]:
+      - generic [ref=e589]:
+        - paragraph [ref=e590]: © 2026 MuscleWiki SEZC Some rights reserved.
+        - navigation "Footer" [ref=e591]:
+          - link "Terms" [ref=e592] [cursor=pointer]:
+            - /url: /terms
+          - link "| Privacy Policy" [ref=e593] [cursor=pointer]:
+            - /url: /privacy-policy
+            - generic [ref=e594]: "|"
+            - text: Privacy Policy
+          - link "| API" [ref=e595] [cursor=pointer]:
+            - /url: https://api.musclewiki.com
+            - generic [ref=e596]: "|"
+            - text: API
+          - link "| About" [ref=e597] [cursor=pointer]:
+            - /url: /about
+            - generic [ref=e598]: "|"
+            - text: About
+      - generic [ref=e599]:
+        - link "App Store" [ref=e600] [cursor=pointer]:
+          - /url: https://apps.apple.com/us/app/musclewiki-fitness/id1096827640
+        - link "Google Play" [ref=e628] [cursor=pointer]:
+          - /url: https://play.google.com/store/apps/details?id=com.musclewiki.macro&hl=en&gl=US
+      - generic [ref=e647]:
+        - link "YouTube" [ref=e648] [cursor=pointer]:
+          - /url: https://www.youtube.com/@musclewiki
+        - link "Instagram" [ref=e652] [cursor=pointer]:
+          - /url: https://www.instagram.com/musclewiki/
+        - link "Twitter" [ref=e656] [cursor=pointer]:
+          - /url: https://x.com/musclewiki
+        - link "Facebook" [ref=e660] [cursor=pointer]:
+          - /url: https://www.facebook.com/musclewiki
+  - alert [ref=e664]

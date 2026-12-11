@@ -1,0 +1,448 @@
+- generic [active] [ref=e1]:
+  - link "Skip to content" [ref=e4] [cursor=pointer]:
+    - /url: "#content"
+  - banner [ref=e5]:
+    - generic [ref=e9]:
+      - link [ref=e11] [cursor=pointer]:
+        - /url: https://www.muscleandmotion.com
+        - img "poppinslogomedium" [ref=e12]
+      - navigation "Main" [ref=e14]:
+        - generic "Menu Toggle" [ref=e15]:
+          - list [ref=e16]:
+            - listitem [ref=e17]:
+              - generic [ref=e18]:
+                - generic [ref=e19]: Solutions
+                - button "Open Solutions" [ref=e21] [cursor=pointer]
+            - listitem [ref=e26]:
+              - generic [ref=e27]:
+                - generic [ref=e28]: Products
+                - button "Open Products" [ref=e30] [cursor=pointer]
+            - listitem [ref=e35]:
+              - link "Institutional" [ref=e37] [cursor=pointer]:
+                - /url: https://www.muscleandmotion.com/institutional/
+            - listitem [ref=e39]:
+              - link "Pricing" [ref=e41] [cursor=pointer]:
+                - /url: https://www.muscleandmotion.com/pricing/
+            - listitem [ref=e43]:
+              - generic [ref=e44]:
+                - generic [ref=e45]: Resources
+                - button "Open Resources" [ref=e47] [cursor=pointer]
+      - link "Login/Signup" [ref=e53] [cursor=pointer]:
+        - /url: https://www.muscleandmotion.com/login-page/
+      - link "Our products →" [ref=e57] [cursor=pointer]:
+        - /url: https://www.muscleandmotion.com/products-apps-courses/
+  - generic [ref=e60]:
+    - generic [ref=e63]:
+      - generic [ref=e68]:
+        - generic:
+          - link "Homepage" [ref=e70] [cursor=pointer]:
+            - /url: https://www.muscleandmotion.com/
+          - generic [ref=e76]: Strength Training App
+      - heading "Understand and explain exercises with confidence" [level=1] [ref=e79]
+      - paragraph [ref=e81]: Unlock the science of movement with 3D animations that break down every exercise, helping you understand better, train better, and reduce the risk of injuries!
+      - link "Sign up for free" [ref=e83] [cursor=pointer]:
+        - /url: "#signup"
+    - generic [ref=e87]:
+      - heading "Uncertain about which muscles are working in each exercise?" [level=2] [ref=e89]:
+        - text: Uncertain about
+        - generic [ref=e90]: which muscles
+        - text: are working in each exercise?
+      - generic [ref=e100] [cursor=pointer]:
+        - slider "50" [ref=e103]
+        - generic [ref=e110]:
+          - img "Lying Leg Press (Machine)" [ref=e111]
+          - button "Anatomical analysis" [ref=e112]
+        - generic [ref=e113]:
+          - img "Lying Leg Press (Machine) active muscles" [ref=e114]
+          - button "Actual Movement" [ref=e115]
+    - generic [ref=e117]:
+      - heading "See what other trainers are saying" [level=2] [ref=e119]:
+        - text: See what other
+        - generic [ref=e120]: trainers
+        - text: are saying
+      - paragraph [ref=e122]:
+        - text: More than
+        - strong [ref=e123]: 2M downloads
+        - text: on the app stores
+      - list [ref=e125]:
+        - listitem [ref=e126]:
+          - generic [ref=e130]: +52K Reviews
+        - listitem [ref=e131]:
+          - generic [ref=e135]: Rated 4.9/5
+      - iframe [ref=e138]:
+        - alert [ref=f12e1]
+    - generic [ref=e140]:
+      - heading "Instantly see and fix the root of poor form" [level=2] [ref=e142]:
+        - text: Instantly
+        - generic [ref=e143]: see and fix
+        - text: the root of poor form
+      - heading "Don’t just train. Teach with confidence" [level=2] [ref=e145]
+    - generic [ref=e147]:
+      - iframe [ref=e151]:
+        - generic [ref=f1e4]:
+          - generic:
+            - generic [aria-hidden]:
+              - generic: Playing in picture-in-picture
+          - generic:
+            - generic:
+              - button "Pause" [ref=f1e11] [cursor=pointer]:
+                - generic:
+                  - generic [aria-hidden]: Pause
+              - link [ref=f1e20] [cursor=pointer]:
+                - /url: https://www.muscleandmotion.com/products/strength-training-app/
+                - img "Muscle & Motion Ltd" [ref=f1e21]
+      - generic [ref=e152]:
+        - heading "Learn the biomechanics of every exercise" [level=2] [ref=e154]
+        - paragraph [ref=e156]:
+          - text: Knowing how your body moves helps prevent injuries. The app breaks down over
+          - strong [ref=e157]: 1,200 strength exercises
+          - text: ", each with in-depth visuals. It shows primary and secondary muscle activation with detailed anatomical animations."
+    - generic [ref=e159]:
+      - iframe [ref=e163]:
+        - generic [ref=f2e4]:
+          - generic:
+            - generic [aria-hidden]:
+              - generic: Playing in picture-in-picture
+          - button "Pause" [ref=f2e11] [cursor=pointer]:
+            - generic:
+              - generic [aria-hidden]: Pause
+      - generic [ref=e164]:
+        - heading "Learn the correct techniques to perform exercises" [level=2] [ref=e166]
+        - paragraph [ref=e168]: This isn’t guesswork – it’s biomechanics simplified. Visual learners will love the app’s clarity. Fitness professionals can use it to guide clients better. Beginners can learn proper form from day one.
+    - generic [ref=e170]:
+      - iframe [ref=e174]:
+        - generic [ref=f3e4]:
+          - generic:
+            - generic [aria-hidden]:
+              - generic: Playing in picture-in-picture
+          - button "Pause" [ref=f3e11] [cursor=pointer]:
+            - generic:
+              - generic [aria-hidden]: Pause
+      - generic [ref=e175]:
+        - heading "1200+ science-based exercises at your fingertips" [level=2] [ref=e177]
+        - paragraph [ref=e179]:
+          - text: Our team breaks down strength exercises, each with in-depth visuals. It shows primary and secondary muscle activation,
+          - strong [ref=e180]: common mistakes to avoid,
+          - text: alternative exercises, and more!
+    - generic [ref=e182]:
+      - iframe [ref=e186]:
+        - generic [ref=f4e4]:
+          - generic:
+            - generic [aria-hidden]:
+              - generic: Playing in picture-in-picture
+          - generic:
+            - status [ref=f4e10]:
+              - button "Unmute" [ref=f4e11] [cursor=pointer]
+            - button "Pause" [ref=f4e14] [cursor=pointer]:
+              - generic:
+                - generic [aria-hidden]: Pause
+      - generic [ref=e187]:
+        - heading "Build customized workout plans in minutes" [level=2] [ref=e189]
+        - generic [ref=e190]:
+          - paragraph [ref=e191]: "Say goodbye to spreadsheets, PDFs, and scattered notes. With our workout plans builder, you get:"
+          - list [ref=e192]:
+            - listitem [ref=e193]:
+              - text: Full access to our
+              - strong [ref=e194]: scientifically backed exercises library
+              - text: ", all featuring anatomical analysis and common mistakes to avoid."
+            - listitem [ref=e195]: Customize reps, sets, rest times, and notes.
+            - listitem [ref=e196]: Assign workouts to your clients online.
+          - paragraph [ref=e197]:
+            - text: Learn more about our
+            - link "Workout Plans" [ref=e198] [cursor=pointer]:
+              - /url: https://www.muscleandmotion.com/strength-training-app-trainers/
+            - text: .
+    - generic [ref=e200]:
+      - heading "The Strength Training app brings anatomy and biomechanics to life" [level=2] [ref=e202]:
+        - text: The
+        - generic [ref=e203]: Strength Training app
+        - text: brings anatomy and biomechanics to life
+      - generic [ref=e205]:
+        - generic [ref=e206]: App Rating
+        - generic [ref=e207]:
+          - generic [ref=e209]: "0"
+          - generic [ref=e210]: /5
+      - generic [ref=e212]:
+        - generic [ref=e213]: App Downloads
+        - generic [ref=e214]:
+          - generic [ref=e216]: "0"
+          - generic [ref=e217]: M
+      - generic [ref=e219]:
+        - generic [ref=e220]: Exercises
+        - generic [ref=e221]:
+          - generic [ref=e223]: "0"
+          - generic [ref=e224]: +
+      - generic [ref=e226]:
+        - generic [ref=e227]: Reviews
+        - generic [ref=e228]:
+          - generic [ref=e230]: "0"
+          - generic [ref=e231]: K+
+    - generic [ref=e233]:
+      - heading "Perfect your technique with clear do’s and don’ts" [level=2] [ref=e235]:
+        - text: Perfect your technique with clear
+        - generic [ref=e236]: do’s and don’ts
+      - heading "Understanding the science of movement will help you train safe!" [level=2] [ref=e238]
+      - iframe [ref=e241]:
+        - generic [ref=f5e4]:
+          - generic:
+            - generic [aria-hidden]:
+              - generic: Playing in picture-in-picture
+          - button "Pause" [ref=f5e11] [cursor=pointer]:
+            - generic:
+              - generic [aria-hidden]: Pause
+    - img "whosection" [ref=e245]
+    - generic [ref=e247]:
+      - heading "Pricing plans" [level=1] [ref=e249]
+      - paragraph [ref=e251]: "Choose your subscription type below:"
+      - generic [ref=e254]:
+        - generic [ref=e255]:
+          - button "Yearly" [expanded]
+          - button "Switch to monthly/yearly" [ref=e257] [cursor=pointer]
+          - button "Monthly"
+        - generic [ref=e259]:
+          - generic [ref=e262]:
+            - generic [ref=e263]:
+              - heading "Core Features:" [level=2] [ref=e265]
+              - list [ref=e267]:
+                - listitem [ref=e268]:
+                  - generic [ref=e269]: Full access to all videos in the app
+                - listitem [ref=e270]:
+                  - generic [ref=e271]: Access to our advanced 3D model
+                - listitem [ref=e272]:
+                  - generic [ref=e273]: Offline mode | Save & watch offline
+                - listitem [ref=e274]:
+                  - generic [ref=e275]: Access on all devices
+              - heading "More on this app:" [level=2] [ref=e277]
+              - list [ref=e279]:
+                - listitem [ref=e280]:
+                  - generic [ref=e281]: 1200+ Exercises with full analysis
+                - listitem [ref=e282]:
+                  - generic [ref=e283]: Common problems & solutions
+                - listitem [ref=e284]:
+                  - generic [ref=e285]: Create & Assign Workouts up to 2 clients
+                - listitem [ref=e286]:
+                  - link "Have more than 2 clients? Go Pro!" [ref=e287] [cursor=pointer]:
+                    - /url: https://www.muscleandmotion.com/pricing-workouts/
+            - generic [ref=e289]:
+              - heading "Best Value" [level=2] [ref=e291]
+              - heading "Instead of $180" [level=2] [ref=e293]
+              - heading "$89.00 USD / Year" [level=2] [ref=e296]:
+                - generic [ref=e297]: $89.00
+                - generic [ref=e300]: USD / Year
+              - heading "$7.42/month, Billed Annually" [level=2] [ref=e303]
+              - heading "Vat/Sales tax might apply" [level=2] [ref=e305]
+              - link "Subscribe now" [ref=e307] [cursor=pointer]:
+                - /url: http://strength-individual-use-yearly-subscription-auto-renewed
+              - list [ref=e311]:
+                - listitem [ref=e312]:
+                  - generic [ref=e313]: auto-renewal, cancel anytime
+                - listitem [ref=e314]:
+                  - generic [ref=e315]: 14-day refund guarantee
+          - generic [aria-hidden]:
+            - generic:
+              - generic:
+                - generic:
+                  - generic:
+                    - heading [level=2]: "Core Features:"
+                  - generic:
+                    - list:
+                      - listitem:
+                        - generic: Full access to all videos in the app
+                      - listitem:
+                        - generic: Access to our advanced 3D model
+                      - listitem:
+                        - generic: Offline mode | Save & watch offline
+                      - listitem:
+                        - generic: Access on all devices
+                  - generic:
+                    - heading [level=2]: "More on this app:"
+                  - generic:
+                    - list:
+                      - listitem:
+                        - generic: 1200+ Exercises with full analysis
+                      - listitem:
+                        - generic: Common problems & solutions
+                      - listitem:
+                        - generic: Create & Assign Workouts up to 2 clients
+                      - listitem:
+                        - link:
+                          - /url: https://www.muscleandmotion.com/pricing-workouts/
+                          - generic: Have more than 2 clients? Go Pro!
+                - generic:
+                  - generic:
+                    - generic:
+                      - heading [level=2]:
+                        - generic: $15
+                        - generic: USD / Month
+                  - generic:
+                    - heading [level=2]: Vat/Sales tax might apply
+                  - generic:
+                    - link:
+                      - /url: http://strength-individual-use-monthly-subscription-auto-renewed
+                      - generic: Subscribe now →
+                  - generic:
+                    - list:
+                      - listitem:
+                        - generic: auto-renewal, cancel anytime
+    - generic [ref=e317]:
+      - heading "Frequently asked questions" [level=2] [ref=e319]:
+        - text: Frequently asked
+        - generic [ref=e320]: questions
+      - paragraph [ref=e322]:
+        - text: For the full
+        - link "FAQ page" [ref=e323] [cursor=pointer]:
+          - /url: https://www.muscleandmotion.com/faq/
+      - generic [ref=e327]:
+        - button "Who Is It For?" [ref=e329] [cursor=pointer]
+        - button "What does the Strength Training app include?" [ref=e336] [cursor=pointer]
+        - button "100% Satisfaction Guarantee - What does it mean?" [ref=e343] [cursor=pointer]
+        - button "Which devices can I use to log in with my subscription?" [ref=e350] [cursor=pointer]
+        - button "Individual Plan Vs. Pro/Business Plans" [ref=e357] [cursor=pointer]
+        - button "Why is there automatic renewal and how to stop it?" [ref=e364] [cursor=pointer]
+        - button "Can I share your animations on social media?" [ref=e371] [cursor=pointer]
+    - generic [ref=e379]:
+      - heading "The best personal training education in the world!" [level=3] [ref=e381]:
+        - text: The
+        - generic [ref=e382]: best
+        - text: personal training education in the world!
+      - paragraph [ref=e384]:
+        - text: Download the
+        - strong [ref=e385]: Strength Training app
+        - text: – Sign up for free!
+      - link [ref=e387] [cursor=pointer]:
+        - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&hl=en
+        - img "Google Play Store Icon" [ref=e388]
+      - link [ref=e390] [cursor=pointer]:
+        - /url: https://apps.apple.com/il/app/strength-training-by-m-m/id1302056349
+        - img "Apple Store Icon" [ref=e391]
+      - link [ref=e393] [cursor=pointer]:
+        - /url: https://app.strength.muscleandmotion.com/new-popular
+        - img "עיצוב-ללא-שם-1.png" [ref=e394]
+      - paragraph [ref=e396]: Better Understanding. Better Performance. Better Training.
+  - contentinfo [ref=e397]:
+    - generic [ref=e398]:
+      - generic [ref=e399]:
+        - generic [ref=e400]:
+          - img "symbol" [ref=e402]
+          - heading "Join millions of followers" [level=2] [ref=e404]
+          - list [ref=e406]:
+            - listitem [ref=e407]:
+              - link "Facebook" [ref=e408] [cursor=pointer]:
+                - /url: https://www.facebook.com/muscleandmotion/
+            - listitem [ref=e412]:
+              - link "Instagram" [ref=e413] [cursor=pointer]:
+                - /url: https://www.instagram.com/muscleandmotion/?hl=en
+            - listitem [ref=e417]:
+              - link "TikTok" [ref=e418] [cursor=pointer]:
+                - /url: https://www.tiktok.com/@muscleandmotion?lang=en
+                - generic [ref=e419]: Tiktok
+            - listitem [ref=e422]:
+              - link "YouTube" [ref=e423] [cursor=pointer]:
+                - /url: https://www.youtube.com/@MuscleandMotion
+                - generic [ref=e424]: Youtube
+          - link [ref=e428] [cursor=pointer]:
+            - /url: https://www.muscleandmotion.com/quality-commitment/
+            - img "Scientifically-approved-Muscle-and-Motion-768x768" [ref=e429]
+        - generic [ref=e430]:
+          - heading "Navigate" [level=2] [ref=e432]
+          - navigation [aria-hidden] [ref=e434]:
+            - list [ref=e435]:
+              - listitem [ref=e436]:
+                - generic [ref=e437]: Solutions
+              - listitem [ref=e441]:
+                - link [ref=e442] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/institutional/
+                  - text: Institutional
+              - listitem [ref=e443]:
+                - link [ref=e444] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/pricing/
+                  - text: Pricing
+              - listitem [ref=e445]:
+                - link [ref=e446] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/login-page/
+                  - text: Login / Sign up
+        - generic [ref=e447]:
+          - heading "Products" [level=2] [ref=e449]
+          - navigation [aria-hidden] [ref=e451]:
+            - list [ref=e452]:
+              - listitem [ref=e453]:
+                - link [ref=e454] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/strength-training-app/
+                  - text: Strength Training App
+              - listitem [ref=e455]:
+                - link [ref=e456] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/muscular-anatomy-app/
+                  - text: Anatomy App
+              - listitem [ref=e457]:
+                - link [ref=e458] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/posture/
+                  - text: Posture App
+              - listitem [ref=e459]:
+                - link [ref=e460] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/yoga-functional-anatomy-app/
+                  - text: Yoga App
+              - listitem [ref=e461]:
+                - link [ref=e462] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/online-course-functional-training-anatomy/
+                  - text: Functional Training Anatomy
+              - listitem [ref=e463]:
+                - link [ref=e464] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/online-course-anterior-knee-pain/
+                  - text: Anterior Knee Pain
+              - listitem [ref=e465]:
+                - link [ref=e466] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/online-course-anatomy-and-biomechanics-of-movement/
+                  - text: Anatomy and Biomechanics of Movement
+        - generic [ref=e467]:
+          - heading "Resources" [level=2] [ref=e469]
+          - navigation [aria-hidden] [ref=e471]:
+            - list [ref=e472]:
+              - listitem [ref=e473]:
+                - link [ref=e474] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/blog/
+                  - text: Blog
+              - listitem [ref=e475]:
+                - link [ref=e476] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/reviews/
+                  - text: Wall of Love
+              - listitem [ref=e477]:
+                - link [ref=e478] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/quality-commitment/
+                  - text: Quality Commitment
+              - listitem [ref=e479]:
+                - link [ref=e480] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/knowledge-center/
+                  - text: Knowledge Center
+              - listitem [ref=e481]:
+                - link [ref=e482] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/faq/
+                  - text: FAQ
+              - listitem [ref=e483]:
+                - link [ref=e484] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/about-us/
+                  - text: About Us
+        - generic [ref=e485]:
+          - heading "Customer service" [level=2] [ref=e487]
+          - heading "Customer Service/Technical Support" [level=2] [ref=e489]
+          - heading [level=2] [ref=e491]:
+            - link "info@muscleandmotion.com" [ref=e492] [cursor=pointer]:
+              - /url: mailto:%20info@muscleandmotion.com
+          - heading "Affiliate Program & Partnerships" [level=2] [ref=e494]
+          - heading [level=2] [ref=e496]:
+            - link "sales@muscleandmotion.com" [ref=e497] [cursor=pointer]:
+              - /url: mailto:%20sales@muscleandmotion.com
+          - heading "Customized Requests for Companies and Institutions:" [level=2] [ref=e499]
+          - heading [level=2] [ref=e501]:
+            - link "sales@muscleandmotion.com" [ref=e502] [cursor=pointer]:
+              - /url: mailto:%20sales@muscleandmotion.com
+      - generic [ref=e504]:
+        - heading [level=2] [ref=e506]:
+          - link "Privacy Policy" [ref=e507] [cursor=pointer]:
+            - /url: https://www.muscleandmotion.com/privacy/
+        - heading "© Copyright 2026 Muscle & Motion" [level=2] [ref=e509]
+        - heading [level=2] [ref=e511]:
+          - link "Terms of Use" [ref=e512] [cursor=pointer]:
+            - /url: https://www.muscleandmotion.com/terms-of-use/
+  - generic [ref=e513]: desktop
+  - iframe [ref=e514]:
+    - alert [ref=f11e10]

@@ -1,0 +1,763 @@
+- generic [active] [ref=e1]:
+  - region "Skip links" [ref=e2]:
+    - link "Skip to menu" [ref=e3] [cursor=pointer]:
+      - /url: "#equally_ai___4vBg8"
+    - link "Skip to footer" [ref=e10] [cursor=pointer]:
+      - /url: "#equally_ai___K0FTx"
+    - button "Open Accessibility Menu" [ref=e17] [cursor=pointer]
+  - button [ref=e24] [cursor=pointer]:
+    - img "EquallyAI Widget Activation Icon" [ref=e26]
+  - link "Skip to content" [ref=e30] [cursor=pointer]:
+    - /url: "#content"
+  - banner [ref=e31]:
+    - generic [ref=e35]:
+      - link [ref=e37] [cursor=pointer]:
+        - /url: https://www.muscleandmotion.com
+        - img "poppinslogomedium" [ref=e38]
+      - navigation "Main" [ref=e40]:
+        - generic "Menu Toggle" [ref=e41]:
+          - list [ref=e42]:
+            - listitem [ref=e43]:
+              - generic [ref=e44]:
+                - generic [ref=e45]: Solutions
+                - button "Open Solutions" [ref=e47] [cursor=pointer]
+            - listitem [ref=e52]:
+              - generic [ref=e53]:
+                - generic [ref=e54]: Products
+                - button "Open Products" [ref=e56] [cursor=pointer]
+            - listitem [ref=e61]:
+              - link "Institutional" [ref=e63] [cursor=pointer]:
+                - /url: https://www.muscleandmotion.com/institutional/
+            - listitem [ref=e65]:
+              - link "Pricing" [ref=e67] [cursor=pointer]:
+                - /url: https://www.muscleandmotion.com/pricing/
+            - listitem [ref=e69]:
+              - generic [ref=e70]:
+                - generic [ref=e71]: Resources
+                - button "Open Resources" [ref=e73] [cursor=pointer]
+      - link "Login/Signup" [ref=e79] [cursor=pointer]:
+        - /url: https://www.muscleandmotion.com/login-page/
+      - link "Our products →" [ref=e83] [cursor=pointer]:
+        - /url: https://www.muscleandmotion.com/products-apps-courses/
+  - generic [ref=e86]:
+    - generic [ref=e89]:
+      - generic [ref=e94]:
+        - generic:
+          - link "Homepage" [ref=e96] [cursor=pointer]:
+            - /url: https://www.muscleandmotion.com/
+          - generic [ref=e102]: Strength Training App
+      - heading "Understand and explain exercises with confidence" [level=1] [ref=e105]
+      - paragraph [ref=e107]: Unlock the science of movement with 3D animations that break down every exercise, helping you understand better, train better, and reduce the risk of injuries!
+      - link "Sign up for free" [ref=e109] [cursor=pointer]:
+        - /url: "#signup"
+    - generic [ref=e113]:
+      - heading "Uncertain about which muscles are working in each exercise?" [level=2] [ref=e115]:
+        - text: Uncertain about
+        - generic [ref=e116]: which muscles
+        - text: are working in each exercise?
+      - generic [ref=e126] [cursor=pointer]:
+        - slider "50" [ref=e129]
+        - generic [ref=e136]:
+          - img "Lying Leg Press (Machine)" [ref=e137]
+          - button "Anatomical analysis" [ref=e138]
+        - generic [ref=e139]:
+          - img "Lying Leg Press (Machine) active muscles" [ref=e140]
+          - button "Actual Movement" [ref=e141]
+    - generic [ref=e143]:
+      - heading "See what other trainers are saying" [level=2] [ref=e145]:
+        - text: See what other
+        - generic [ref=e146]: trainers
+        - text: are saying
+      - paragraph [ref=e148]:
+        - text: More than
+        - strong [ref=e149]: 2M downloads
+        - text: on the app stores
+      - list [ref=e151]:
+        - listitem [ref=e152]:
+          - generic [ref=e156]: +52K Reviews
+        - listitem [ref=e157]:
+          - generic [ref=e161]: Rated 4.9/5
+      - iframe [ref=e164]:
+        - generic [ref=f13e1]:
+          - generic [ref=f13e7]:
+            - generic [ref=f13e8]:
+              - generic [ref=f13e10]:
+                - link [ref=f13e12] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=98bc9602-bd61-4d71-a0f0-54a9bd89aed9
+                  - img "review source" [ref=f13e13]
+                - generic [ref=f13e14]:
+                  - img "David Abreu" [ref=f13e16]
+                  - paragraph [ref=f13e19]: David Abreu
+                - region "scrollable content" [ref=f13e41]:
+                  - generic [ref=f13e42]: "Best workout app: educational, thorough and slick"
+                - generic [ref=f13e45]: Jul 25, 2026
+              - generic [ref=f13e47]:
+                - link [ref=f13e49] [cursor=pointer]:
+                  - /url: https://apps.apple.com/us/app/muscle-motion-strength/id1302056349
+                  - img "review source" [ref=f13e50]
+                - generic [ref=f13e51]:
+                  - generic "arny6969" [ref=f13e54]: A
+                  - paragraph [ref=f13e59]: arny6969
+                - region "scrollable content" [ref=f13e81]:
+                  - generic [ref=f13e82]: Just downloaded it and can tell it’s going to be an awesome app for personal trainers
+                - generic [ref=f13e85]: Jul 24, 2026
+              - generic [ref=f13e87]:
+                - link [ref=f13e89] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=dfe7579e-235d-4e26-9c28-978b39fdd696
+                  - img "review source" [ref=f13e90]
+                - generic [ref=f13e91]:
+                  - img "James Mills" [ref=f13e93]
+                  - paragraph [ref=f13e96]: James Mills
+                - region "scrollable content" [ref=f13e118]:
+                  - generic [ref=f13e119]: Perfect This is the app I was looking for. it shows you the best exercises for any muscle. it really doesn't get any better than this
+                - generic [ref=f13e122]: Jul 23, 2026
+              - generic [ref=f13e124]:
+                - link [ref=f13e126] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=7857226f-3fb1-460e-993f-d23ff2734bf7
+                  - img "review source" [ref=f13e127]
+                - generic [ref=f13e128]:
+                  - img "Olalere Sulaimon" [ref=f13e130]
+                  - paragraph [ref=f13e133]: Olalere Sulaimon
+                - region "scrollable content" [ref=f13e155]:
+                  - generic [ref=f13e156]: It help you focus on what to train for, common mistakes, how correct the mistakes and also help with some biological knowledge which is magnificent. I came with beautiful 3D images that help you identify your problems. kee it up team.
+                - generic [ref=f13e159]: Jul 18, 2026
+              - generic [ref=f13e161]:
+                - link [ref=f13e163] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=72d96563-2e78-4bff-90ea-e237e70a989a
+                  - img "review source" [ref=f13e164]
+                - generic [ref=f13e165]:
+                  - img "Muhoza Claudine" [ref=f13e167]
+                  - paragraph [ref=f13e170]: Muhoza Claudine
+                - region "scrollable content" [ref=f13e192]:
+                  - generic [ref=f13e193]: simply amazing 🤩🤩 I'm learning a lot from this app as new fitness trainer
+                - generic [ref=f13e196]: Oct 24, 2026
+              - generic [ref=f13e198]:
+                - link [ref=f13e200] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=e06ee935-cf5b-4bbf-a952-685a8d654c7c
+                  - img "review source" [ref=f13e201]
+                - generic [ref=f13e202]:
+                  - img "Alper TINGIR" [ref=f13e204]
+                  - paragraph [ref=f13e207]: Alper TINGIR
+                - region "scrollable content" [ref=f13e229]:
+                  - generic [ref=f13e230]: Hi team, I am looking for a specific training plan focused on scapular winging / stability and posture correction (specifically targeting the serratus anterior and lower traps), but I couldn't find one in the app. Could you recommend an existing plan that covers this, or would you suggest building a custom routine from the exercise library? Thanks in advance for your support!
+                - generic [ref=f13e233]: Oct 11, 2026
+              - generic [ref=f13e235]:
+                - link [ref=f13e237] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=239152bd-a61f-41fb-8267-0f16b7f52203
+                  - img "review source" [ref=f13e238]
+                - generic [ref=f13e239]:
+                  - img "Harwinder singh" [ref=f13e241]
+                  - paragraph [ref=f13e244]: Harwinder singh
+                - region "scrollable content" [ref=f13e266]:
+                  - generic [ref=f13e267]: Great Information
+                - generic [ref=f13e270]: Oct 3, 2026
+              - generic [ref=f13e272]:
+                - link [ref=f13e274] [cursor=pointer]:
+                  - /url: https://apps.apple.com/us/app/muscle-motion-strength/id1302056349
+                  - img "review source" [ref=f13e275]
+                - generic [ref=f13e276]:
+                  - generic "corinneryan112" [ref=f13e279]: C
+                  - paragraph [ref=f13e284]: corinneryan112
+                - region "scrollable content" [ref=f13e306]:
+                  - generic [ref=f13e307]: I’ve tried them all and this one is the best - love that it includes common mistakes!
+                - generic [ref=f13e310]: Sep 24, 2026
+              - generic [ref=f13e312]:
+                - link [ref=f13e314] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=48156d0b-8f8d-4543-a8e7-bbd68410e126
+                  - img "review source" [ref=f13e315]
+                - generic [ref=f13e316]:
+                  - img "Robert GODFREY" [ref=f13e318]
+                  - paragraph [ref=f13e321]: Robert GODFREY
+                - region "scrollable content" [ref=f13e343]:
+                  - generic [ref=f13e344]: outstanding details and ease of manipulation. This app is a splendid instruction vehicle and is a great way to map out an exercise regime. When you experience a muscle injury it can facilitate the detection of location of injury and anatomy involved. I have 2 daughters in college with premed studies and we use it as a fantastic teaching tool.
+                - generic [ref=f13e347]: Sep 24, 2026
+              - generic [ref=f13e349]:
+                - link [ref=f13e351] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=9d5bd3ed-6e20-4ef1-885f-b805e25ada6f
+                  - img "review source" [ref=f13e352]
+                - generic [ref=f13e353]:
+                  - img "EASY 88" [ref=f13e355]
+                  - paragraph [ref=f13e358]: EASY 88
+                - region "scrollable content" [ref=f13e380]:
+                  - generic [ref=f13e381]: Unique App for Bodybuilding
+                - generic [ref=f13e384]: Sep 20, 2026
+              - generic [ref=f13e386]:
+                - link [ref=f13e388] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=be59533f-e993-4fde-b01d-c5ad1eeb96fd
+                  - img "review source" [ref=f13e389]
+                - generic [ref=f13e390]:
+                  - img "brad ojugo" [ref=f13e392]
+                  - paragraph [ref=f13e395]: brad ojugo
+                - region "scrollable content" [ref=f13e417]:
+                  - generic [ref=f13e418]: great app but make timed workout sessions. that will make the app way better. it will probably be the best on the market.
+                - generic [ref=f13e421]: Sep 14, 2026
+              - generic [ref=f13e423]:
+                - link [ref=f13e425] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=37e5a610-cc6e-48ea-9b5c-b2f69af42787
+                  - img "review source" [ref=f13e426]
+                - generic [ref=f13e427]:
+                  - img "Tanya Hewitt" [ref=f13e429]
+                  - paragraph [ref=f13e432]: Tanya Hewitt
+                - region "scrollable content" [ref=f13e454]:
+                  - generic [ref=f13e455]: Great to show proper location, proper form, and common mistakes. coupled with the latest scientific evidence on exercise physiology; just a fantastic resource.
+                - generic [ref=f13e458]: Sep 9, 2026
+              - generic [ref=f13e460]:
+                - link [ref=f13e462] [cursor=pointer]:
+                  - /url: https://apps.apple.com/us/app/muscle-motion-strength/id1302056349
+                  - img "review source" [ref=f13e463]
+                - generic [ref=f13e464]:
+                  - generic "Sirplanchealot" [ref=f13e467]: S
+                  - paragraph [ref=f13e472]: Sirplanchealot
+                - region "scrollable content" [ref=f13e494]:
+                  - generic [ref=f13e495]: I’m a new PT and i think i found what i need because i don’t have a big exercise library!
+                - generic [ref=f13e498]: Sep 6, 2026
+              - generic [ref=f13e500]:
+                - link [ref=f13e502] [cursor=pointer]:
+                  - /url: https://apps.apple.com/us/app/muscle-motion-strength/id1302056349
+                  - img "review source" [ref=f13e503]
+                - generic [ref=f13e504]:
+                  - generic "CDZ💪" [ref=f13e507]: C
+                  - paragraph [ref=f13e512]: CDZ💪
+                - region "scrollable content" [ref=f13e534]:
+                  - generic [ref=f13e535]: I love this app. It helps me so much when I’m stuck or need a clear explanation of something.
+                - generic [ref=f13e538]: Sep 2, 2026
+              - generic [ref=f13e540]:
+                - link [ref=f13e542] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=f9071b9e-ce53-4fca-80f2-4b6c8554ea42
+                  - img "review source" [ref=f13e543]
+                - generic [ref=f13e544]:
+                  - img "Juana Santamaria" [ref=f13e546]
+                  - paragraph [ref=f13e549]: Juana Santamaria
+                - region "scrollable content" [ref=f13e571]:
+                  - generic [ref=f13e572]: looks good
+                - generic [ref=f13e575]: Aug 29, 2026
+              - generic [ref=f13e577]:
+                - img "review source" [ref=f13e579]
+                - generic [ref=f13e580]:
+                  - generic "Joni Mikkola" [ref=f13e583]: JM
+                  - generic [ref=f13e587]:
+                    - paragraph [ref=f13e588]: Joni Mikkola
+                    - paragraph [ref=f13e590]: IT
+                - region "scrollable content" [ref=f13e612]:
+                  - generic [ref=f13e613]: I have had a posterior pelvic tilt as long as I can remember and only few years ago I realized it and the way it affected my posture and balance. Back then I didn't really know how to address the issue, but now with Muscle & Motion I have understood the issue clearly and have ways to sort it out.
+                - generic [ref=f13e616]: Aug 28, 2026
+              - generic [ref=f13e618]:
+                - link [ref=f13e620] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=d5503f28-4f92-4ad6-8bee-027a77752e25
+                  - img "review source" [ref=f13e621]
+                - generic [ref=f13e622]:
+                  - img "دانیال کشن روستا" [ref=f13e624]
+                  - paragraph [ref=f13e627]: دانیال کشن روستا
+                - region "scrollable content" [ref=f13e649]:
+                  - generic [ref=f13e650]: 😍😍😍
+                - generic [ref=f13e653]: Aug 27, 2026
+              - generic [ref=f13e655]:
+                - link [ref=f13e657] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=30f272ce-e66b-4e5a-9ac7-109e1d7030a4
+                  - img "review source" [ref=f13e658]
+                - generic [ref=f13e659]:
+                  - img "Louis Ritchie" [ref=f13e661]
+                  - paragraph [ref=f13e664]: Louis Ritchie
+                - region "scrollable content" [ref=f13e686]:
+                  - generic [ref=f13e687]: Best app for creating safe workout plans. Very informative.
+                - generic [ref=f13e690]: Aug 22, 2026
+              - generic [ref=f13e692]:
+                - link [ref=f13e694] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=dbef2fc2-2942-4983-afdc-682723005f45
+                  - img "review source" [ref=f13e695]
+                - generic [ref=f13e696]:
+                  - img "Mario D" [ref=f13e698]
+                  - paragraph [ref=f13e701]: Mario D
+                - region "scrollable content" [ref=f13e723]:
+                  - generic [ref=f13e724]: Useful from day 1!
+                - generic [ref=f13e727]: Aug 20, 2026
+              - generic [ref=f13e729]:
+                - link [ref=f13e731] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=d2653f41-1218-479d-b976-863f8c6cb1cb
+                  - img "review source" [ref=f13e732]
+                - generic [ref=f13e733]:
+                  - img "Kim Fornall" [ref=f13e735]
+                  - paragraph [ref=f13e738]: Kim Fornall
+                - region "scrollable content" [ref=f13e760]:
+                  - generic [ref=f13e761]: I can no longer login to my account. It just keeps saying something went wrong. I paid for this so I could use it for teaching in my HS weights class and I haven't been able to get it to work this week. I love the app and think it's great but need some help getting it working again!
+                - generic [ref=f13e764]: Aug 19, 2026
+              - generic [ref=f13e766]:
+                - link [ref=f13e768] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=98bc9602-bd61-4d71-a0f0-54a9bd89aed9
+                  - img "review source" [ref=f13e769]
+                - generic [ref=f13e770]:
+                  - img "David Abreu" [ref=f13e772]
+                  - paragraph [ref=f13e775]: David Abreu
+                - region "scrollable content" [ref=f13e797]:
+                  - generic [ref=f13e798]: "Best workout app: educational, thorough and slick"
+                - generic [ref=f13e801]: Jul 25, 2026
+              - generic [ref=f13e803]:
+                - link [ref=f13e805] [cursor=pointer]:
+                  - /url: https://apps.apple.com/us/app/muscle-motion-strength/id1302056349
+                  - img "review source" [ref=f13e806]
+                - generic [ref=f13e807]:
+                  - generic "arny6969" [ref=f13e810]: A
+                  - paragraph [ref=f13e815]: arny6969
+                - region "scrollable content" [ref=f13e837]:
+                  - generic [ref=f13e838]: Just downloaded it and can tell it’s going to be an awesome app for personal trainers
+                - generic [ref=f13e841]: Jul 24, 2026
+              - generic [ref=f13e843]:
+                - link [ref=f13e845] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=dfe7579e-235d-4e26-9c28-978b39fdd696
+                  - img "review source" [ref=f13e846]
+                - generic [ref=f13e847]:
+                  - img "James Mills" [ref=f13e849]
+                  - paragraph [ref=f13e852]: James Mills
+                - region "scrollable content" [ref=f13e874]:
+                  - generic [ref=f13e875]: Perfect This is the app I was looking for. it shows you the best exercises for any muscle. it really doesn't get any better than this
+                - generic [ref=f13e878]: Jul 23, 2026
+              - generic [ref=f13e880]:
+                - link [ref=f13e882] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=7857226f-3fb1-460e-993f-d23ff2734bf7
+                  - img "review source" [ref=f13e883]
+                - generic [ref=f13e884]:
+                  - img "Olalere Sulaimon" [ref=f13e886]
+                  - paragraph [ref=f13e889]: Olalere Sulaimon
+                - region "scrollable content" [ref=f13e911]:
+                  - generic [ref=f13e912]: It help you focus on what to train for, common mistakes, how correct the mistakes and also help with some biological knowledge which is magnificent. I came with beautiful 3D images that help you identify your problems. kee it up team.
+                - generic [ref=f13e915]: Jul 18, 2026
+              - generic [ref=f13e917]:
+                - link [ref=f13e919] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=72d96563-2e78-4bff-90ea-e237e70a989a
+                  - img "review source" [ref=f13e920]
+                - generic [ref=f13e921]:
+                  - img "Muhoza Claudine" [ref=f13e923]
+                  - paragraph [ref=f13e926]: Muhoza Claudine
+                - region "scrollable content" [ref=f13e948]:
+                  - generic [ref=f13e949]: simply amazing 🤩🤩 I'm learning a lot from this app as new fitness trainer
+                - generic [ref=f13e952]: Oct 24, 2026
+              - generic [ref=f13e954]:
+                - link [ref=f13e956] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=e06ee935-cf5b-4bbf-a952-685a8d654c7c
+                  - img "review source" [ref=f13e957]
+                - generic [ref=f13e958]:
+                  - img "Alper TINGIR" [ref=f13e960]
+                  - paragraph [ref=f13e963]: Alper TINGIR
+                - region "scrollable content" [ref=f13e985]:
+                  - generic [ref=f13e986]: Hi team, I am looking for a specific training plan focused on scapular winging / stability and posture correction (specifically targeting the serratus anterior and lower traps), but I couldn't find one in the app. Could you recommend an existing plan that covers this, or would you suggest building a custom routine from the exercise library? Thanks in advance for your support!
+                - generic [ref=f13e989]: Oct 11, 2026
+              - generic [ref=f13e991]:
+                - link [ref=f13e993] [cursor=pointer]:
+                  - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&reviewId=239152bd-a61f-41fb-8267-0f16b7f52203
+                  - img "review source" [ref=f13e994]
+                - generic [ref=f13e995]:
+                  - img "Harwinder singh" [ref=f13e997]
+                  - paragraph [ref=f13e1000]: Harwinder singh
+                - region "scrollable content" [ref=f13e1022]:
+                  - generic [ref=f13e1023]: Great Information
+                - generic [ref=f13e1026]: Oct 3, 2026
+              - generic [ref=f13e1028]:
+                - link [ref=f13e1030] [cursor=pointer]:
+                  - /url: https://apps.apple.com/us/app/muscle-motion-strength/id1302056349
+                  - img "review source" [ref=f13e1031]
+                - generic [ref=f13e1032]:
+                  - generic "corinneryan112" [ref=f13e1035]: C
+                  - paragraph [ref=f13e1040]: corinneryan112
+                - region "scrollable content" [ref=f13e1062]:
+                  - generic [ref=f13e1063]: I’ve tried them all and this one is the best - love that it includes common mistakes!
+                - generic [ref=f13e1066]: Sep 24, 2026
+            - text: prev next
+            - generic [ref=f13e1067]:
+              - generic [ref=f13e1068] [cursor=pointer]
+              - generic [ref=f13e1069] [cursor=pointer]
+              - generic [ref=f13e1070] [cursor=pointer]
+              - generic [ref=f13e1071] [cursor=pointer]
+              - generic [ref=f13e1072] [cursor=pointer]
+              - generic [ref=f13e1073] [cursor=pointer]
+              - generic [ref=f13e1074] [cursor=pointer]
+              - generic [ref=f13e1075] [cursor=pointer]
+              - generic [ref=f13e1076] [cursor=pointer]
+              - generic [ref=f13e1077] [cursor=pointer]
+              - generic [ref=f13e1078] [cursor=pointer]
+              - generic [ref=f13e1079] [cursor=pointer]
+              - generic [ref=f13e1080] [cursor=pointer]
+              - generic [ref=f13e1081] [cursor=pointer]
+              - generic [ref=f13e1082] [cursor=pointer]
+              - generic [ref=f13e1083] [cursor=pointer]
+              - generic [ref=f13e1084] [cursor=pointer]
+              - generic [ref=f13e1085] [cursor=pointer]
+              - generic [ref=f13e1086] [cursor=pointer]
+              - generic [ref=f13e1087] [cursor=pointer]
+            - button [ref=f13e1088] [cursor=pointer]
+            - button [ref=f13e1091] [cursor=pointer]
+          - alert [ref=f13e1094]
+    - generic [ref=e166]:
+      - heading "Instantly see and fix the root of poor form" [level=2] [ref=e168]:
+        - text: Instantly
+        - generic [ref=e169]: see and fix
+        - text: the root of poor form
+      - heading "Don’t just train. Teach with confidence" [level=2] [ref=e171]
+    - generic [ref=e173]:
+      - iframe [ref=e177]:
+        - generic [ref=f1e4]:
+          - generic:
+            - generic [aria-hidden]:
+              - generic: Playing in picture-in-picture
+          - generic:
+            - generic:
+              - button "Pause" [ref=f1e11] [cursor=pointer]:
+                - generic:
+                  - generic [aria-hidden]: Pause
+              - link [ref=f1e20] [cursor=pointer]:
+                - /url: https://www.muscleandmotion.com/products/strength-training-app/
+                - img "Muscle & Motion Ltd" [ref=f1e21]
+      - generic [ref=e178]:
+        - heading "Learn the biomechanics of every exercise" [level=2] [ref=e180]
+        - paragraph [ref=e182]:
+          - text: Knowing how your body moves helps prevent injuries. The app breaks down over
+          - strong [ref=e183]: 1,200 strength exercises
+          - text: ", each with in-depth visuals. It shows primary and secondary muscle activation with detailed anatomical animations."
+    - generic [ref=e185]:
+      - iframe [ref=e189]:
+        - generic [ref=f2e4]:
+          - generic:
+            - generic [aria-hidden]:
+              - generic: Playing in picture-in-picture
+          - button "Pause" [ref=f2e11] [cursor=pointer]:
+            - generic:
+              - generic [aria-hidden]: Pause
+      - generic [ref=e190]:
+        - heading "Learn the correct techniques to perform exercises" [level=2] [ref=e192]
+        - paragraph [ref=e194]: This isn’t guesswork – it’s biomechanics simplified. Visual learners will love the app’s clarity. Fitness professionals can use it to guide clients better. Beginners can learn proper form from day one.
+    - generic [ref=e196]:
+      - iframe [ref=e200]:
+        - generic [ref=f3e4]:
+          - generic:
+            - generic [aria-hidden]:
+              - generic: Playing in picture-in-picture
+          - button "Pause" [ref=f3e11] [cursor=pointer]:
+            - generic:
+              - generic [aria-hidden]: Pause
+      - generic [ref=e201]:
+        - heading "1200+ science-based exercises at your fingertips" [level=2] [ref=e203]
+        - paragraph [ref=e205]:
+          - text: Our team breaks down strength exercises, each with in-depth visuals. It shows primary and secondary muscle activation,
+          - strong [ref=e206]: common mistakes to avoid,
+          - text: alternative exercises, and more!
+    - generic [ref=e208]:
+      - iframe [ref=e212]:
+        - generic [ref=f4e4]:
+          - generic:
+            - generic [aria-hidden]:
+              - generic: Playing in picture-in-picture
+          - generic:
+            - status [ref=f4e10]:
+              - button "Unmute" [ref=f4e11] [cursor=pointer]
+            - button "Pause" [ref=f4e14] [cursor=pointer]:
+              - generic:
+                - generic [aria-hidden]: Pause
+      - generic [ref=e213]:
+        - heading "Build customized workout plans in minutes" [level=2] [ref=e215]
+        - generic [ref=e216]:
+          - paragraph [ref=e217]: "Say goodbye to spreadsheets, PDFs, and scattered notes. With our workout plans builder, you get:"
+          - list [ref=e218]:
+            - listitem [ref=e219]:
+              - text: Full access to our
+              - strong [ref=e220]: scientifically backed exercises library
+              - text: ", all featuring anatomical analysis and common mistakes to avoid."
+            - listitem [ref=e221]: Customize reps, sets, rest times, and notes.
+            - listitem [ref=e222]: Assign workouts to your clients online.
+          - paragraph [ref=e223]:
+            - text: Learn more about our
+            - link "Workout Plans" [ref=e224] [cursor=pointer]:
+              - /url: https://www.muscleandmotion.com/strength-training-app-trainers/
+            - text: .
+    - generic [ref=e226]:
+      - heading "The Strength Training app brings anatomy and biomechanics to life" [level=2] [ref=e228]:
+        - text: The
+        - generic [ref=e229]: Strength Training app
+        - text: brings anatomy and biomechanics to life
+      - generic [ref=e231]:
+        - generic [ref=e232]: App Rating
+        - generic [ref=e233]:
+          - generic [ref=e235]: "0"
+          - generic [ref=e236]: /5
+      - generic [ref=e238]:
+        - generic [ref=e239]: App Downloads
+        - generic [ref=e240]:
+          - generic [ref=e242]: "0"
+          - generic [ref=e243]: M
+      - generic [ref=e245]:
+        - generic [ref=e246]: Exercises
+        - generic [ref=e247]:
+          - generic [ref=e249]: "0"
+          - generic [ref=e250]: +
+      - generic [ref=e252]:
+        - generic [ref=e253]: Reviews
+        - generic [ref=e254]:
+          - generic [ref=e256]: "0"
+          - generic [ref=e257]: K+
+    - generic [ref=e259]:
+      - heading "Perfect your technique with clear do’s and don’ts" [level=2] [ref=e261]:
+        - text: Perfect your technique with clear
+        - generic [ref=e262]: do’s and don’ts
+      - heading "Understanding the science of movement will help you train safe!" [level=2] [ref=e264]
+      - iframe [ref=e267]:
+        - generic [ref=f5e4]:
+          - generic:
+            - generic [aria-hidden]:
+              - generic: Playing in picture-in-picture
+          - button "Pause" [ref=f5e11] [cursor=pointer]:
+            - generic:
+              - generic [aria-hidden]: Pause
+    - img "whosection" [ref=e271]
+    - generic [ref=e273]:
+      - heading "Pricing plans" [level=1] [ref=e275]
+      - paragraph [ref=e277]: "Choose your subscription type below:"
+      - generic [ref=e280]:
+        - generic [ref=e281]:
+          - button "Yearly" [expanded]
+          - button "Switch to monthly/yearly" [ref=e283] [cursor=pointer]
+          - button "Monthly"
+        - generic [ref=e285]:
+          - generic [ref=e288]:
+            - generic [ref=e289]:
+              - heading "Core Features:" [level=2] [ref=e291]
+              - list [ref=e293]:
+                - listitem [ref=e294]:
+                  - generic [ref=e295]: Full access to all videos in the app
+                - listitem [ref=e296]:
+                  - generic [ref=e297]: Access to our advanced 3D model
+                - listitem [ref=e298]:
+                  - generic [ref=e299]: Offline mode | Save & watch offline
+                - listitem [ref=e300]:
+                  - generic [ref=e301]: Access on all devices
+              - heading "More on this app:" [level=2] [ref=e303]
+              - list [ref=e305]:
+                - listitem [ref=e306]:
+                  - generic [ref=e307]: 1200+ Exercises with full analysis
+                - listitem [ref=e308]:
+                  - generic [ref=e309]: Common problems & solutions
+                - listitem [ref=e310]:
+                  - generic [ref=e311]: Create & Assign Workouts up to 2 clients
+                - listitem [ref=e312]:
+                  - link "Have more than 2 clients? Go Pro!" [ref=e313] [cursor=pointer]:
+                    - /url: https://www.muscleandmotion.com/pricing-workouts/
+            - generic [ref=e315]:
+              - heading "Best Value" [level=2] [ref=e317]
+              - heading "Instead of $180" [level=2] [ref=e319]
+              - heading "$89.00 USD / Year" [level=2] [ref=e322]:
+                - generic [ref=e323]: $89.00
+                - generic [ref=e326]: USD / Year
+              - heading "$7.42/month, Billed Annually" [level=2] [ref=e329]
+              - heading "Vat/Sales tax might apply" [level=2] [ref=e331]
+              - link "Subscribe now" [ref=e333] [cursor=pointer]:
+                - /url: http://strength-individual-use-yearly-subscription-auto-renewed
+              - list [ref=e337]:
+                - listitem [ref=e338]:
+                  - generic [ref=e339]: auto-renewal, cancel anytime
+                - listitem [ref=e340]:
+                  - generic [ref=e341]: 14-day refund guarantee
+          - generic [aria-hidden]:
+            - generic:
+              - generic:
+                - generic:
+                  - generic:
+                    - heading [level=2]: "Core Features:"
+                  - generic:
+                    - list:
+                      - listitem:
+                        - generic: Full access to all videos in the app
+                      - listitem:
+                        - generic: Access to our advanced 3D model
+                      - listitem:
+                        - generic: Offline mode | Save & watch offline
+                      - listitem:
+                        - generic: Access on all devices
+                  - generic:
+                    - heading [level=2]: "More on this app:"
+                  - generic:
+                    - list:
+                      - listitem:
+                        - generic: 1200+ Exercises with full analysis
+                      - listitem:
+                        - generic: Common problems & solutions
+                      - listitem:
+                        - generic: Create & Assign Workouts up to 2 clients
+                      - listitem:
+                        - link:
+                          - /url: https://www.muscleandmotion.com/pricing-workouts/
+                          - generic: Have more than 2 clients? Go Pro!
+                - generic:
+                  - generic:
+                    - generic:
+                      - heading [level=2]:
+                        - generic: $15
+                        - generic: USD / Month
+                  - generic:
+                    - heading [level=2]: Vat/Sales tax might apply
+                  - generic:
+                    - link:
+                      - /url: http://strength-individual-use-monthly-subscription-auto-renewed
+                      - generic: Subscribe now →
+                  - generic:
+                    - list:
+                      - listitem:
+                        - generic: auto-renewal, cancel anytime
+    - generic [ref=e343]:
+      - heading "Frequently asked questions" [level=2] [ref=e345]:
+        - text: Frequently asked
+        - generic [ref=e346]: questions
+      - paragraph [ref=e348]:
+        - text: For the full
+        - link "FAQ page" [ref=e349] [cursor=pointer]:
+          - /url: https://www.muscleandmotion.com/faq/
+      - generic [ref=e353]:
+        - button "Who Is It For?" [ref=e355] [cursor=pointer]
+        - button "What does the Strength Training app include?" [ref=e362] [cursor=pointer]
+        - button "100% Satisfaction Guarantee - What does it mean?" [ref=e369] [cursor=pointer]
+        - button "Which devices can I use to log in with my subscription?" [ref=e376] [cursor=pointer]
+        - button "Individual Plan Vs. Pro/Business Plans" [ref=e383] [cursor=pointer]
+        - button "Why is there automatic renewal and how to stop it?" [ref=e390] [cursor=pointer]
+        - button "Can I share your animations on social media?" [ref=e397] [cursor=pointer]
+    - generic [ref=e405]:
+      - heading "The best personal training education in the world!" [level=3] [ref=e407]:
+        - text: The
+        - generic [ref=e408]: best
+        - text: personal training education in the world!
+      - paragraph [ref=e410]:
+        - text: Download the
+        - strong [ref=e411]: Strength Training app
+        - text: – Sign up for free!
+      - link [ref=e413] [cursor=pointer]:
+        - /url: https://play.google.com/store/apps/details?id=air.com.musclemotion.strength.mobile&hl=en
+        - img "Google Play Store Icon" [ref=e414]
+      - link [ref=e416] [cursor=pointer]:
+        - /url: https://apps.apple.com/il/app/strength-training-by-m-m/id1302056349
+        - img "Apple Store Icon" [ref=e417]
+      - link [ref=e419] [cursor=pointer]:
+        - /url: https://app.strength.muscleandmotion.com/new-popular
+        - img "עיצוב-ללא-שם-1.png" [ref=e420]
+      - paragraph [ref=e422]: Better Understanding. Better Performance. Better Training.
+  - contentinfo [ref=e423]:
+    - generic [ref=e424]:
+      - generic [ref=e425]:
+        - generic [ref=e426]:
+          - img "symbol" [ref=e428]
+          - heading "Join millions of followers" [level=2] [ref=e430]
+          - list [ref=e432]:
+            - listitem [ref=e433]:
+              - link "Facebook" [ref=e434] [cursor=pointer]:
+                - /url: https://www.facebook.com/muscleandmotion/
+            - listitem [ref=e438]:
+              - link "Instagram" [ref=e439] [cursor=pointer]:
+                - /url: https://www.instagram.com/muscleandmotion/?hl=en
+            - listitem [ref=e443]:
+              - link "TikTok" [ref=e444] [cursor=pointer]:
+                - /url: https://www.tiktok.com/@muscleandmotion?lang=en
+                - generic [ref=e445]: Tiktok
+            - listitem [ref=e448]:
+              - link "YouTube" [ref=e449] [cursor=pointer]:
+                - /url: https://www.youtube.com/@MuscleandMotion
+                - generic [ref=e450]: Youtube
+          - link [ref=e454] [cursor=pointer]:
+            - /url: https://www.muscleandmotion.com/quality-commitment/
+            - img "Scientifically-approved-Muscle-and-Motion-768x768" [ref=e455]
+        - generic [ref=e456]:
+          - heading "Navigate" [level=2] [ref=e458]
+          - navigation [aria-hidden] [ref=e460]:
+            - list [ref=e461]:
+              - listitem [ref=e462]:
+                - generic [ref=e463]: Solutions
+              - listitem [ref=e467]:
+                - link [ref=e468] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/institutional/
+                  - text: Institutional
+              - listitem [ref=e469]:
+                - link [ref=e470] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/pricing/
+                  - text: Pricing
+              - listitem [ref=e471]:
+                - link [ref=e472] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/login-page/
+                  - text: Login / Sign up
+        - generic [ref=e473]:
+          - heading "Products" [level=2] [ref=e475]
+          - navigation [aria-hidden] [ref=e477]:
+            - list [ref=e478]:
+              - listitem [ref=e479]:
+                - link [ref=e480] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/strength-training-app/
+                  - text: Strength Training App
+              - listitem [ref=e481]:
+                - link [ref=e482] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/muscular-anatomy-app/
+                  - text: Anatomy App
+              - listitem [ref=e483]:
+                - link [ref=e484] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/posture/
+                  - text: Posture App
+              - listitem [ref=e485]:
+                - link [ref=e486] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/yoga-functional-anatomy-app/
+                  - text: Yoga App
+              - listitem [ref=e487]:
+                - link [ref=e488] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/online-course-functional-training-anatomy/
+                  - text: Functional Training Anatomy
+              - listitem [ref=e489]:
+                - link [ref=e490] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/online-course-anterior-knee-pain/
+                  - text: Anterior Knee Pain
+              - listitem [ref=e491]:
+                - link [ref=e492] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/online-course-anatomy-and-biomechanics-of-movement/
+                  - text: Anatomy and Biomechanics of Movement
+        - generic [ref=e493]:
+          - heading "Resources" [level=2] [ref=e495]
+          - navigation [aria-hidden] [ref=e497]:
+            - list [ref=e498]:
+              - listitem [ref=e499]:
+                - link [ref=e500] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/blog/
+                  - text: Blog
+              - listitem [ref=e501]:
+                - link [ref=e502] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/reviews/
+                  - text: Wall of Love
+              - listitem [ref=e503]:
+                - link [ref=e504] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/quality-commitment/
+                  - text: Quality Commitment
+              - listitem [ref=e505]:
+                - link [ref=e506] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/knowledge-center/
+                  - text: Knowledge Center
+              - listitem [ref=e507]:
+                - link [ref=e508] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/faq/
+                  - text: FAQ
+              - listitem [ref=e509]:
+                - link [ref=e510] [cursor=pointer]:
+                  - /url: https://www.muscleandmotion.com/about-us/
+                  - text: About Us
+        - generic [ref=e511]:
+          - heading "Customer service" [level=2] [ref=e513]
+          - heading "Customer Service/Technical Support" [level=2] [ref=e515]
+          - heading [level=2] [ref=e517]:
+            - link "info@muscleandmotion.com" [ref=e518] [cursor=pointer]:
+              - /url: mailto:%20info@muscleandmotion.com
+          - heading "Affiliate Program & Partnerships" [level=2] [ref=e520]
+          - heading [level=2] [ref=e522]:
+            - link "sales@muscleandmotion.com" [ref=e523] [cursor=pointer]:
+              - /url: mailto:%20sales@muscleandmotion.com
+          - heading "Customized Requests for Companies and Institutions:" [level=2] [ref=e525]
+          - heading [level=2] [ref=e527]:
+            - link "sales@muscleandmotion.com" [ref=e528] [cursor=pointer]:
+              - /url: mailto:%20sales@muscleandmotion.com
+      - generic [ref=e530]:
+        - heading [level=2] [ref=e532]:
+          - link "Privacy Policy" [ref=e533] [cursor=pointer]:
+            - /url: https://www.muscleandmotion.com/privacy/
+        - heading "© Copyright 2026 Muscle & Motion" [level=2] [ref=e535]
+        - heading [level=2] [ref=e537]:
+          - link "Terms of Use" [ref=e538] [cursor=pointer]:
+            - /url: https://www.muscleandmotion.com/terms-of-use/
+  - generic [ref=e539]: desktop
+  - iframe [ref=e540]:
+    - alert [ref=f14e1]

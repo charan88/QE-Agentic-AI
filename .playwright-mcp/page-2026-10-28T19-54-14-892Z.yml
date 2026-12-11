@@ -1,0 +1,595 @@
+- generic [ref=e2]:
+  - region "Skip to main content":
+    - link "Skip to main content" [ref=e3] [cursor=pointer]:
+      - /url: "#__docusaurus_skipToContent_fallback"
+  - navigation "Main" [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e6]:
+        - link "Playwright logo Playwright" [ref=e7] [cursor=pointer]:
+          - /url: /
+          - img "Playwright logo" [ref=e9]
+          - generic [ref=e10]: Playwright
+        - link "Docs" [ref=e11] [cursor=pointer]:
+          - /url: /docs/intro
+        - link "MCP" [ref=e12] [cursor=pointer]:
+          - /url: /mcp/introduction
+        - link "CLI" [ref=e13] [cursor=pointer]:
+          - /url: /agent-cli/introduction
+        - link "API" [ref=e14] [cursor=pointer]:
+          - /url: /docs/api/class-playwright
+        - button "Node.js" [ref=e16] [cursor=pointer]
+      - generic [ref=e17]:
+        - link "GitHub repository" [ref=e18] [cursor=pointer]:
+          - /url: https://github.com/microsoft/playwright
+        - link "Discord server" [ref=e19] [cursor=pointer]:
+          - /url: https://aka.ms/playwright/discord
+        - button "Switch between dark and light mode (currently system mode)" [disabled] [ref=e21]
+        - button "Search (Meta+k)" [ref=e25] [cursor=pointer]:
+          - generic [ref=e26]: Search
+  - generic [ref=e33]:
+    - complementary [ref=e34]:
+      - navigation "Docs sidebar" [ref=e37]:
+        - list [ref=e38]:
+          - listitem [ref=e39]:
+            - button "Getting Started" [expanded] [ref=e41] [cursor=pointer]
+            - list [ref=e43]:
+              - listitem [ref=e44]:
+                - link "Installation" [ref=e45] [cursor=pointer]:
+                  - /url: /docs/intro
+              - listitem [ref=e47]:
+                - link "Writing tests" [ref=e48] [cursor=pointer]:
+                  - /url: /docs/writing-tests
+              - listitem [ref=e50]:
+                - link "Generating tests" [ref=e51] [cursor=pointer]:
+                  - /url: /docs/codegen-intro
+              - listitem [ref=e53]:
+                - link "Running and debugging tests" [ref=e54] [cursor=pointer]:
+                  - /url: /docs/running-tests
+              - listitem [ref=e56]:
+                - link "Trace viewer" [ref=e57] [cursor=pointer]:
+                  - /url: /docs/trace-viewer-intro
+              - listitem [ref=e59]:
+                - link "Setting up CI" [ref=e60] [cursor=pointer]:
+                  - /url: /docs/ci-intro
+              - listitem [ref=e62]:
+                - link "VS Code" [ref=e63] [cursor=pointer]:
+                  - /url: /docs/getting-started-vscode
+          - listitem [ref=e65]:
+            - link "Release notes" [ref=e66] [cursor=pointer]:
+              - /url: /docs/release-notes
+          - listitem [ref=e68]:
+            - link "Canary releases" [ref=e69] [cursor=pointer]:
+              - /url: /docs/canary-releases
+          - listitem [ref=e71]:
+            - button "Playwright Test" [expanded] [ref=e73] [cursor=pointer]
+            - list [ref=e75]:
+              - listitem [ref=e76]:
+                - link "Agents" [ref=e77] [cursor=pointer]:
+                  - /url: /docs/test-agents
+              - listitem [ref=e79]:
+                - link "Annotations" [ref=e80] [cursor=pointer]:
+                  - /url: /docs/test-annotations
+              - listitem [ref=e82]:
+                - link "Command line" [ref=e83] [cursor=pointer]:
+                  - /url: /docs/test-cli
+              - listitem [ref=e85]:
+                - link "Configuration" [ref=e86] [cursor=pointer]:
+                  - /url: /docs/test-configuration
+              - listitem [ref=e88]:
+                - link "Configuration (use)" [ref=e89] [cursor=pointer]:
+                  - /url: /docs/test-use-options
+              - listitem [ref=e91]:
+                - link "Emulation" [ref=e92] [cursor=pointer]:
+                  - /url: /docs/emulation
+              - listitem [ref=e94]:
+                - link "Fixtures" [ref=e95] [cursor=pointer]:
+                  - /url: /docs/test-fixtures
+              - listitem [ref=e97]:
+                - link "Global setup and teardown" [ref=e98] [cursor=pointer]:
+                  - /url: /docs/test-global-setup-teardown
+              - listitem [ref=e100]:
+                - link "Parallelism" [ref=e101] [cursor=pointer]:
+                  - /url: /docs/test-parallel
+              - listitem [ref=e103]:
+                - link "Parameterize tests" [ref=e104] [cursor=pointer]:
+                  - /url: /docs/test-parameterize
+              - listitem [ref=e106]:
+                - link "Projects" [ref=e107] [cursor=pointer]:
+                  - /url: /docs/test-projects
+              - listitem [ref=e109]:
+                - link "Reporters" [ref=e110] [cursor=pointer]:
+                  - /url: /docs/test-reporters
+              - listitem [ref=e112]:
+                - link "Retries" [ref=e113] [cursor=pointer]:
+                  - /url: /docs/test-retries
+              - listitem [ref=e115]:
+                - link "Sharding" [ref=e116] [cursor=pointer]:
+                  - /url: /docs/test-sharding
+              - listitem [ref=e118]:
+                - link "Timeouts" [ref=e119] [cursor=pointer]:
+                  - /url: /docs/test-timeouts
+              - listitem [ref=e121]:
+                - link "TypeScript" [ref=e122] [cursor=pointer]:
+                  - /url: /docs/test-typescript
+              - listitem [ref=e124]:
+                - link "UI Mode" [ref=e125] [cursor=pointer]:
+                  - /url: /docs/test-ui-mode
+              - listitem [ref=e127]:
+                - link "Web server" [ref=e128] [cursor=pointer]:
+                  - /url: /docs/test-webserver
+          - listitem [ref=e130]:
+            - button "Guides" [expanded] [ref=e132] [cursor=pointer]
+            - list [ref=e134]:
+              - listitem [ref=e135]:
+                - link "Library" [ref=e136] [cursor=pointer]:
+                  - /url: /docs/library
+              - listitem [ref=e138]:
+                - link "Accessibility testing" [ref=e139] [cursor=pointer]:
+                  - /url: /docs/accessibility-testing
+              - listitem [ref=e141]:
+                - link "Actions" [ref=e142] [cursor=pointer]:
+                  - /url: /docs/input
+              - listitem [ref=e144]:
+                - link "Assertions" [ref=e145] [cursor=pointer]:
+                  - /url: /docs/test-assertions
+              - listitem [ref=e147]:
+                - link "API testing" [ref=e148] [cursor=pointer]:
+                  - /url: /docs/api-testing
+              - listitem [ref=e150]:
+                - link "Authentication" [ref=e151] [cursor=pointer]:
+                  - /url: /docs/auth
+              - listitem [ref=e153]:
+                - link "Auto-waiting" [ref=e154] [cursor=pointer]:
+                  - /url: /docs/actionability
+              - listitem [ref=e156]:
+                - link "Best Practices" [ref=e157] [cursor=pointer]:
+                  - /url: /docs/best-practices
+              - listitem [ref=e159]:
+                - link "Browsers" [ref=e160] [cursor=pointer]:
+                  - /url: /docs/browsers
+              - listitem [ref=e162]:
+                - link "Chrome extensions" [ref=e163] [cursor=pointer]:
+                  - /url: /docs/chrome-extensions
+              - listitem [ref=e165]:
+                - link "Clock" [ref=e166] [cursor=pointer]:
+                  - /url: /docs/clock
+              - listitem [ref=e168]:
+                - link "Component testing" [ref=e169] [cursor=pointer]:
+                  - /url: /docs/test-components
+              - listitem [ref=e171]:
+                - link "Debugging Tests" [ref=e172] [cursor=pointer]:
+                  - /url: /docs/debug
+              - listitem [ref=e174]:
+                - link "Dialogs" [ref=e175] [cursor=pointer]:
+                  - /url: /docs/dialogs
+              - listitem [ref=e177]:
+                - link "Downloads" [ref=e178] [cursor=pointer]:
+                  - /url: /docs/downloads
+              - listitem [ref=e180]:
+                - link "Evaluating JavaScript" [ref=e181] [cursor=pointer]:
+                  - /url: /docs/evaluating
+              - listitem [ref=e183]:
+                - link "Events" [ref=e184] [cursor=pointer]:
+                  - /url: /docs/events
+              - listitem [ref=e186]:
+                - link "Extensibility" [ref=e187] [cursor=pointer]:
+                  - /url: /docs/extensibility
+              - listitem [ref=e189]:
+                - link "Frames" [ref=e190] [cursor=pointer]:
+                  - /url: /docs/frames
+              - listitem [ref=e192]:
+                - link "Handles" [ref=e193] [cursor=pointer]:
+                  - /url: /docs/handles
+              - listitem [ref=e195]:
+                - link "Isolation" [ref=e196] [cursor=pointer]:
+                  - /url: /docs/browser-contexts
+              - listitem [ref=e198]:
+                - link "Locators" [ref=e199] [cursor=pointer]:
+                  - /url: /docs/locators
+              - listitem [ref=e201]:
+                - link "Mock APIs" [ref=e202] [cursor=pointer]:
+                  - /url: /docs/mock
+              - listitem [ref=e204]:
+                - link "Mock browser APIs" [ref=e205] [cursor=pointer]:
+                  - /url: /docs/mock-browser-apis
+              - listitem [ref=e207]:
+                - link "Navigations" [ref=e208] [cursor=pointer]:
+                  - /url: /docs/navigations
+              - listitem [ref=e210]:
+                - link "Network" [ref=e211] [cursor=pointer]:
+                  - /url: /docs/network
+              - listitem [ref=e213]:
+                - link "Other locators" [ref=e214] [cursor=pointer]:
+                  - /url: /docs/other-locators
+              - listitem [ref=e216]:
+                - link "Pages" [ref=e217] [cursor=pointer]:
+                  - /url: /docs/pages
+              - listitem [ref=e219]:
+                - link "Page object models" [ref=e220] [cursor=pointer]:
+                  - /url: /docs/pom
+              - listitem [ref=e222]:
+                - link "Screenshots" [ref=e223] [cursor=pointer]:
+                  - /url: /docs/screenshots
+              - listitem [ref=e225]:
+                - link "Service Workers" [ref=e226] [cursor=pointer]:
+                  - /url: /docs/service-workers
+              - listitem [ref=e228]:
+                - link "Snapshot testing" [ref=e229] [cursor=pointer]:
+                  - /url: /docs/aria-snapshots
+              - listitem [ref=e231]:
+                - link "Test generator" [ref=e232] [cursor=pointer]:
+                  - /url: /docs/codegen
+              - listitem [ref=e234]:
+                - link "Touch events (legacy)" [ref=e235] [cursor=pointer]:
+                  - /url: /docs/touch-events
+              - listitem [ref=e237]:
+                - link "Trace viewer" [ref=e238] [cursor=pointer]:
+                  - /url: /docs/trace-viewer
+              - listitem [ref=e240]:
+                - link "Videos" [ref=e241] [cursor=pointer]:
+                  - /url: /docs/videos
+              - listitem [ref=e243]:
+                - link "Visual comparisons" [ref=e244] [cursor=pointer]:
+                  - /url: /docs/test-snapshots
+              - listitem [ref=e246]:
+                - link "WebView2" [ref=e247] [cursor=pointer]:
+                  - /url: /docs/webview2
+          - listitem [ref=e249]:
+            - button "Migration" [ref=e251] [cursor=pointer]
+          - listitem [ref=e253]:
+            - button "Integrations" [ref=e255] [cursor=pointer]
+          - listitem [ref=e257]:
+            - link "Supported languages" [ref=e258] [cursor=pointer]:
+              - /url: /docs/languages
+    - main [ref=e260]:
+      - generic [ref=e262]:
+        - generic [ref=e264]:
+          - article [ref=e265]:
+            - navigation "Breadcrumbs" [ref=e266]:
+              - list [ref=e267]:
+                - listitem [ref=e268]:
+                  - link "Home page" [ref=e269] [cursor=pointer]:
+                    - /url: /
+                - listitem [ref=e272]:
+                  - generic [ref=e273]: Getting Started
+                - listitem [ref=e274]:
+                  - generic [ref=e275]: Installation
+            - generic [ref=e276]:
+              - heading "Installation" [level=1] [ref=e278]
+              - heading [level=2] [ref=e279]:
+                - text: Introduction
+                - link "Direct link to Introduction" [ref=e280] [cursor=pointer]:
+                  - /url: "#introduction"
+                  - text: "#"
+              - paragraph [ref=e281]: Playwright Test is an end-to-end test framework for modern web apps. It bundles test runner, assertions, isolation, parallelization and rich tooling. Playwright supports Chromium, WebKit and Firefox on Windows, Linux and macOS, locally or in CI, headless or headed, with native mobile emulation for Chrome (Android) and Mobile Safari.
+              - paragraph [ref=e282]:
+                - strong [ref=e283]: You will learn
+              - list [ref=e284]:
+                - listitem [ref=e285]:
+                  - link "How to install Playwright" [ref=e286] [cursor=pointer]:
+                    - /url: /docs/intro#installing-playwright
+                - listitem [ref=e287]:
+                  - link "What's installed" [ref=e288] [cursor=pointer]:
+                    - /url: /docs/intro#whats-installed
+                - listitem [ref=e289]:
+                  - link "How to run the example test" [ref=e290] [cursor=pointer]:
+                    - /url: /docs/intro#running-the-example-test
+                - listitem [ref=e291]:
+                  - link "How to open the HTML test report" [ref=e292] [cursor=pointer]:
+                    - /url: /docs/intro#html-test-reports
+              - heading [level=2] [ref=e293]:
+                - text: Installing Playwright
+                - link "Direct link to Installing Playwright" [ref=e294] [cursor=pointer]:
+                  - /url: "#installing-playwright"
+                  - text: "#"
+              - paragraph [ref=e295]: Get started by installing Playwright using one of the following methods.
+              - heading [level=3] [ref=e296]:
+                - text: Using npm, yarn or pnpm
+                - link "Direct link to Using npm, yarn or pnpm" [ref=e297] [cursor=pointer]:
+                  - /url: "#using-npm-yarn-or-pnpm"
+                  - text: "#"
+              - paragraph [ref=e298]: The command below either initializes a new project or adds Playwright to an existing one.
+              - generic [ref=e299]:
+                - tablist [ref=e300]:
+                  - tab "npm" [selected] [ref=e301] [cursor=pointer]
+                  - tab "yarn" [ref=e302] [cursor=pointer]
+                  - tab "pnpm" [ref=e303] [cursor=pointer]
+                - tabpanel [ref=e305]:
+                  - code [ref=e309]:
+                    - generic [ref=e310]: npm init playwright@latest
+              - paragraph [ref=e311]: "When prompted, choose / confirm:"
+              - list [ref=e312]:
+                - listitem [ref=e313]: "TypeScript or JavaScript (default: TypeScript)"
+                - listitem [ref=e314]:
+                  - text: "Tests folder name (default:"
+                  - code [ref=e315]: tests
+                  - text: ", or"
+                  - code [ref=e316]: e2e
+                  - text: if
+                  - code [ref=e317]: tests
+                  - text: already exists)
+                - listitem [ref=e318]: Add a GitHub Actions workflow (recommended for CI)
+                - listitem [ref=e319]: "Install Playwright browsers (default: yes)"
+              - paragraph [ref=e320]: You can re-run the command later; it does not overwrite existing tests.
+              - heading [level=3] [ref=e321]:
+                - text: Using the VS Code Extension
+                - link "Direct link to Using the VS Code Extension" [ref=e322] [cursor=pointer]:
+                  - /url: "#using-the-vs-code-extension"
+                  - text: "#"
+              - paragraph [ref=e323]:
+                - text: You can also create and run tests with the
+                - link "VS Code Extension" [ref=e324] [cursor=pointer]:
+                  - /url: /docs/getting-started-vscode
+                - text: .
+              - heading [level=2] [ref=e325]:
+                - text: What's Installed
+                - link "Direct link to What's Installed" [ref=e326] [cursor=pointer]:
+                  - /url: "#whats-installed"
+                  - text: "#"
+              - paragraph [ref=e327]: Playwright downloads required browser binaries and creates the scaffold below.
+              - code [ref=e331]:
+                - generic [ref=e332]: "playwright.config.ts # Test configuration"
+                - generic [ref=e333]: package.json
+                - generic [ref=e334]: "package-lock.json # Or yarn.lock / pnpm-lock.yaml"
+                - generic [ref=e335]: tests/
+                - generic [ref=e336]: "example.spec.ts # Minimal example test"
+              - paragraph [ref=e337]:
+                - text: The
+                - link "playwright.config" [ref=e338] [cursor=pointer]:
+                  - /url: /docs/test-configuration
+                - text: "centralizes configuration: target browsers, timeouts, retries, projects, reporters and more. In existing projects dependencies are added to your current"
+                - code [ref=e339]: package.json
+                - text: .
+              - paragraph [ref=e340]:
+                - code [ref=e341]: tests/
+                - text: contains a minimal starter test.
+              - heading [level=2] [ref=e342]:
+                - text: Running the Example Test
+                - link "Direct link to Running the Example Test" [ref=e343] [cursor=pointer]:
+                  - /url: "#running-the-example-test"
+                  - text: "#"
+              - paragraph [ref=e344]:
+                - text: By default tests run headless in parallel across Chromium, Firefox and WebKit (configurable in
+                - link "playwright.config" [ref=e345] [cursor=pointer]:
+                  - /url: /docs/test-configuration
+                - text: ). Output and aggregated results display in the terminal.
+              - generic [ref=e346]:
+                - tablist [ref=e347]:
+                  - tab "npm" [selected] [ref=e348] [cursor=pointer]
+                  - tab "yarn" [ref=e349] [cursor=pointer]
+                  - tab "pnpm" [ref=e350] [cursor=pointer]
+                - tabpanel [ref=e352]:
+                  - code [ref=e356]:
+                    - generic [ref=e357]: npx playwright test
+              - paragraph [ref=e358]:
+                - img "tests running in command line" [ref=e359]
+              - paragraph [ref=e360]: "Tips:"
+              - list [ref=e361]:
+                - listitem [ref=e362]:
+                  - text: "See the browser window: add"
+                  - code [ref=e363]: "--headed"
+                  - text: .
+                - listitem [ref=e364]:
+                  - text: "Run a single project/browser:"
+                  - code [ref=e365]: "--project=chromium"
+                  - text: .
+                - listitem [ref=e366]:
+                  - text: "Run one file:"
+                  - code [ref=e367]: npx playwright test tests/example.spec.ts
+                  - text: .
+                - listitem [ref=e368]:
+                  - text: "Open testing UI:"
+                  - code [ref=e369]: "--ui"
+                  - text: .
+              - paragraph [ref=e370]:
+                - text: See
+                - link "Running Tests" [ref=e371] [cursor=pointer]:
+                  - /url: /docs/running-tests
+                - text: for details on filtering, headed mode, sharding and retries.
+              - heading [level=2] [ref=e372]:
+                - text: HTML Test Reports
+                - link "Direct link to HTML Test Reports" [ref=e373] [cursor=pointer]:
+                  - /url: "#html-test-reports"
+                  - text: "#"
+              - paragraph [ref=e374]:
+                - text: After a test run, the
+                - link "HTML Reporter" [ref=e375] [cursor=pointer]:
+                  - /url: /docs/test-reporters#html-reporter
+                - text: provides a dashboard filterable by the browser, passed, failed, skipped, flaky and more. Click a test to inspect errors, attachments and steps. It auto-opens only when failures occur; open manually with the command below.
+              - generic [ref=e376]:
+                - tablist [ref=e377]:
+                  - tab "npm" [selected] [ref=e378] [cursor=pointer]
+                  - tab "yarn" [ref=e379] [cursor=pointer]
+                  - tab "pnpm" [ref=e380] [cursor=pointer]
+                - tabpanel [ref=e382]:
+                  - code [ref=e386]:
+                    - generic [ref=e387]: npx playwright show-report
+              - paragraph [ref=e388]:
+                - img "HTML Report" [ref=e389]
+              - heading [level=2] [ref=e390]:
+                - text: Running the Example Test in UI Mode
+                - link "Direct link to Running the Example Test in UI Mode" [ref=e391] [cursor=pointer]:
+                  - /url: "#running-the-example-test-in-ui-mode"
+                  - text: "#"
+              - paragraph [ref=e392]:
+                - text: Run tests with
+                - link "UI Mode" [ref=e393] [cursor=pointer]:
+                  - /url: /docs/test-ui-mode
+                - text: for watch mode, live step view, time travel debugging and more.
+              - generic [ref=e394]:
+                - tablist [ref=e395]:
+                  - tab "npm" [selected] [ref=e396] [cursor=pointer]
+                  - tab "yarn" [ref=e397] [cursor=pointer]
+                  - tab "pnpm" [ref=e398] [cursor=pointer]
+                - tabpanel [ref=e400]:
+                  - code [ref=e404]:
+                    - generic [ref=e405]: npx playwright test --ui
+              - paragraph [ref=e406]:
+                - img "UI Mode" [ref=e407]
+              - paragraph [ref=e408]:
+                - text: See the
+                - link "detailed guide on UI Mode" [ref=e409] [cursor=pointer]:
+                  - /url: /docs/test-ui-mode
+                - text: for watch filters, step details and trace integration.
+              - heading [level=2] [ref=e410]:
+                - text: Updating Playwright
+                - link "Direct link to Updating Playwright" [ref=e411] [cursor=pointer]:
+                  - /url: "#updating-playwright"
+                  - text: "#"
+              - paragraph [ref=e412]: "Update Playwright and download new browser binaries and their dependencies:"
+              - generic [ref=e413]:
+                - tablist [ref=e414]:
+                  - tab "npm" [selected] [ref=e415] [cursor=pointer]
+                  - tab "yarn" [ref=e416] [cursor=pointer]
+                  - tab "pnpm" [ref=e417] [cursor=pointer]
+                - tabpanel [ref=e419]:
+                  - code [ref=e423]:
+                    - generic [ref=e424]: npm install -D @playwright/test@latest
+                    - generic [ref=e425]: npx playwright install --with-deps
+              - paragraph [ref=e426]: "Check your installed version:"
+              - generic [ref=e427]:
+                - tablist [ref=e428]:
+                  - tab "npm" [selected] [ref=e429] [cursor=pointer]
+                  - tab "yarn" [ref=e430] [cursor=pointer]
+                  - tab "pnpm" [ref=e431] [cursor=pointer]
+                - tabpanel [ref=e433]:
+                  - code [ref=e437]:
+                    - generic [ref=e438]: npx playwright --version
+              - heading [level=2] [ref=e439]:
+                - text: System requirements
+                - link "Direct link to System requirements" [ref=e440] [cursor=pointer]:
+                  - /url: "#system-requirements"
+                  - text: "#"
+              - list [ref=e441]:
+                - listitem [ref=e442]: "Node.js: latest 22.x, 24.x or 26.x."
+                - listitem [ref=e443]: Windows 11+, Windows Server 2019+ or Windows Subsystem for Linux (WSL).
+                - listitem [ref=e444]: macOS 14 (Sonoma) or later.
+                - listitem [ref=e445]: Debian 12 / 13, Ubuntu 22.04 / 24.04 / 26.04 (x86-64 or arm64).
+              - heading [level=2] [ref=e446]:
+                - text: What's next
+                - link "Direct link to What's next" [ref=e447] [cursor=pointer]:
+                  - /url: "#whats-next"
+                  - text: "#"
+              - list [ref=e448]:
+                - listitem [ref=e449]:
+                  - link "Write tests using web-first assertions, fixtures and locators" [ref=e450] [cursor=pointer]:
+                    - /url: /docs/writing-tests
+                - listitem [ref=e451]:
+                  - link "Run single or multiple tests; headed mode" [ref=e452] [cursor=pointer]:
+                    - /url: /docs/running-tests
+                - listitem [ref=e453]:
+                  - link "Generate tests with Codegen" [ref=e454] [cursor=pointer]:
+                    - /url: /docs/codegen-intro
+                - listitem [ref=e455]:
+                  - link "View a trace of your tests" [ref=e456] [cursor=pointer]:
+                    - /url: /docs/trace-viewer-intro
+          - navigation "Docs pages" [ref=e457]:
+            - link "Next Writing tests »" [ref=e458] [cursor=pointer]:
+              - /url: /docs/writing-tests
+              - generic [ref=e459]: Next
+              - generic [ref=e460]: Writing tests »
+        - list [ref=e463]:
+          - listitem [ref=e464]:
+            - link "Introduction" [ref=e465] [cursor=pointer]:
+              - /url: "#introduction"
+          - listitem [ref=e466]:
+            - link "Installing Playwright" [ref=e467] [cursor=pointer]:
+              - /url: "#installing-playwright"
+            - list [ref=e468]:
+              - listitem [ref=e469]:
+                - link "Using npm, yarn or pnpm" [ref=e470] [cursor=pointer]:
+                  - /url: "#using-npm-yarn-or-pnpm"
+              - listitem [ref=e471]:
+                - link "Using the VS Code Extension" [ref=e472] [cursor=pointer]:
+                  - /url: "#using-the-vs-code-extension"
+          - listitem [ref=e473]:
+            - link "What's Installed" [ref=e474] [cursor=pointer]:
+              - /url: "#whats-installed"
+          - listitem [ref=e475]:
+            - link "Running the Example Test" [ref=e476] [cursor=pointer]:
+              - /url: "#running-the-example-test"
+          - listitem [ref=e477]:
+            - link "HTML Test Reports" [ref=e478] [cursor=pointer]:
+              - /url: "#html-test-reports"
+          - listitem [ref=e479]:
+            - link "Running the Example Test in UI Mode" [ref=e480] [cursor=pointer]:
+              - /url: "#running-the-example-test-in-ui-mode"
+          - listitem [ref=e481]:
+            - link "Updating Playwright" [ref=e482] [cursor=pointer]:
+              - /url: "#updating-playwright"
+          - listitem [ref=e483]:
+            - link "System requirements" [ref=e484] [cursor=pointer]:
+              - /url: "#system-requirements"
+          - listitem [ref=e485]:
+            - link "What's next" [ref=e486] [cursor=pointer]:
+              - /url: "#whats-next"
+  - contentinfo [ref=e487]:
+    - generic [ref=e488]:
+      - generic [ref=e489]:
+        - generic [ref=e490]:
+          - generic [ref=e491]: Learn
+          - list [ref=e492]:
+            - listitem [ref=e493]:
+              - link "Getting started" [ref=e494] [cursor=pointer]:
+                - /url: /docs/intro
+            - listitem [ref=e495]:
+              - link [ref=e496] [cursor=pointer]:
+                - /url: https://learn.microsoft.com/en-us/training/modules/build-with-playwright/
+                - text: Playwright Training
+                - img "(opens in new tab)" [ref=e497]
+            - listitem [ref=e499]:
+              - link "Learn Videos" [ref=e500] [cursor=pointer]:
+                - /url: /community/learn-videos
+            - listitem [ref=e501]:
+              - link "Feature Videos" [ref=e502] [cursor=pointer]:
+                - /url: /community/feature-videos
+        - generic [ref=e503]:
+          - generic [ref=e504]: Community
+          - list [ref=e505]:
+            - listitem [ref=e506]:
+              - link [ref=e507] [cursor=pointer]:
+                - /url: https://stackoverflow.com/questions/tagged/playwright
+                - text: Stack Overflow
+                - img "(opens in new tab)" [ref=e508]
+            - listitem [ref=e510]:
+              - link [ref=e511] [cursor=pointer]:
+                - /url: https://aka.ms/playwright/discord
+                - text: Discord
+                - img "(opens in new tab)" [ref=e512]
+            - listitem [ref=e514]:
+              - link [ref=e515] [cursor=pointer]:
+                - /url: https://x.com/playwrightweb
+                - text: X
+                - img "(opens in new tab)" [ref=e516]
+            - listitem [ref=e518]:
+              - link [ref=e519] [cursor=pointer]:
+                - /url: https://www.linkedin.com/company/playwrightweb
+                - text: LinkedIn
+                - img "(opens in new tab)" [ref=e520]
+        - generic [ref=e522]:
+          - generic [ref=e523]: More
+          - list [ref=e524]:
+            - listitem [ref=e525]:
+              - link [ref=e526] [cursor=pointer]:
+                - /url: https://github.com/microsoft/playwright
+                - text: GitHub
+                - img "(opens in new tab)" [ref=e527]
+            - listitem [ref=e529]:
+              - link [ref=e530] [cursor=pointer]:
+                - /url: https://www.youtube.com/channel/UC46Zj8pDH5tDosqm1gd7WTg
+                - text: YouTube
+                - img "(opens in new tab)" [ref=e531]
+            - listitem [ref=e533]:
+              - link [ref=e534] [cursor=pointer]:
+                - /url: https://dev.to/playwright
+                - text: Blog
+                - img "(opens in new tab)" [ref=e535]
+            - listitem [ref=e537]:
+              - link "Ambassadors" [ref=e538] [cursor=pointer]:
+                - /url: /community/ambassadors
+            - listitem [ref=e539]:
+              - link [ref=e540] [cursor=pointer]:
+                - /url: https://go.microsoft.com/fwlink/?LinkId=521839
+                - text: Microsoft Privacy Statement
+                - img "(opens in new tab)" [ref=e541]
+      - generic [ref=e543]: Copyright © 2026 Microsoft

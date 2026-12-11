@@ -1,0 +1,293 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e3]:
+      - navigation "Global" [ref=e4]:
+        - link "Jefit Inc" [ref=e6] [cursor=pointer]:
+          - /url: /
+        - generic [ref=e10]:
+          - button "Products" [ref=e13]
+          - button "Workouts" [ref=e19]
+          - link "Exercises" [ref=e23] [cursor=pointer]:
+            - /url: /exercises
+          - button "More" [ref=e26]
+        - generic [ref=e30]:
+          - link "Log In" [ref=e31] [cursor=pointer]:
+            - /url: /login
+          - link "Try Jefit for free" [ref=e32] [cursor=pointer]:
+            - /url: /signup
+    - main [ref=e34]:
+      - generic [ref=e35]:
+        - generic [ref=e37]:
+          - generic [ref=e38]:
+            - heading "Track & Plan Workouts" [level=1] [ref=e39]
+            - paragraph [ref=e40]: Plan workouts, access elite plans, use personalized metrics, and connect with a supportive community
+            - link "Get Started" [ref=e42] [cursor=pointer]:
+              - /url: /signup
+            - generic [ref=e46]:
+              - link [ref=e47] [cursor=pointer]:
+                - /url: https://apps.apple.com/us/app/jefit-workout-planner-gym-log/id449810000?pt=516380&ct=homepage&mt=8
+                - img "Download on the App Store" [ref=e48]
+              - link [ref=e49] [cursor=pointer]:
+                - /url: https://play.google.com/store/apps/details?id=je.fit&referrer=utm_source%3Dhomepage
+                - img "Get it on Google Play" [ref=e50]
+          - img "Jefit App screenshot on phone and watch" [ref=e51]
+        - generic [ref=e54]:
+          - generic [ref=e55]:
+            - img "Left laurel branch" [ref=e56]
+            - generic [ref=e57]:
+              - generic [ref=e69]: 42,000+
+              - paragraph [ref=e70]: Five star Ratings
+            - img "Right laurel branch" [ref=e71]
+          - generic [ref=e72]:
+            - img "Left laurel branch" [ref=e73]
+            - generic [ref=e74]:
+              - paragraph [ref=e75]: Featured by Men's Health, PC Magazine, USA TODAY, and more
+              - generic [ref=e76]: 2023 Best App
+            - img "Right laurel branch" [ref=e77]
+          - generic [ref=e78]:
+            - paragraph [ref=e79]: Downloads
+            - paragraph [ref=e80]: 20M+
+          - generic [ref=e81]:
+            - paragraph [ref=e82]: Body Builders
+            - paragraph [ref=e83]: 12M+
+        - generic [ref=e85]:
+          - generic [ref=e86]:
+            - generic [ref=e87]:
+              - generic [ref=e88]: AI powered
+              - heading "Training that evolves with you" [level=2] [ref=e89]: Training thatevolves with you
+              - paragraph [ref=e90]: AI-powered training that adapts in real-time. JEFIT analyzes your strength and fatigue to build your perfect next week—you lift, we do the science.
+              - button "Try Adaptive Plan" [ref=e91] [cursor=pointer]
+              - paragraph [ref=e95]: 2 minute setup · Your current plan stays safe
+            - img "Adaptive plan feature screenshot" [ref=e98]
+          - generic [ref=e99]:
+            - generic [ref=e100]:
+              - heading "Create a personalized workout plan" [level=2] [ref=e101]
+              - paragraph [ref=e102]: Personalize your training by building plans with your preferred exercises, rest time, supersets, equipment, or frequency
+              - link "Try it for free" [ref=e103] [cursor=pointer]:
+                - /url: /signup
+            - img "App demo screenshot" [ref=e105]
+          - generic [ref=e106]:
+            - generic [ref=e107]:
+              - heading "Log your fitness journey" [level=2] [ref=e108]
+              - paragraph [ref=e109]: Stay consistent by logging your progress from your mobile or watch. Follow exercise instructions to perfect your form, and take notes to remind yourself of important details
+              - link "Start Now" [ref=e110] [cursor=pointer]:
+                - /url: /signup
+            - img "App demo screenshot" [ref=e112]
+          - generic [ref=e113]:
+            - generic [ref=e114]:
+              - heading "Optimize training with personalized metrics" [level=2] [ref=e115]
+              - paragraph [ref=e116]: Train smarter with muscle recovery breakdown and visualize your progress with 1RM, workout time, and weightlifting charts
+              - link "Try it for free" [ref=e117] [cursor=pointer]:
+                - /url: /signup
+            - img "App demo screenshot" [ref=e119]
+          - generic [ref=e120]:
+            - generic [ref=e121]:
+              - heading "Plans for all your goals" [level=2] [ref=e122]
+              - paragraph [ref=e123]: Start your fitness journey by selecting a plan from thousands of elite plans designed by experts
+              - link "Start Now" [ref=e124] [cursor=pointer]:
+                - /url: /routines
+            - img "App demo screenshot" [ref=e126]
+        - generic [ref=e128]:
+          - heading "Recognized by" [level=2] [ref=e130]
+          - generic [ref=e131]:
+            - generic [ref=e132]:
+              - img "Company Logo" [ref=e133]
+              - paragraph [ref=e134]: “Jefit is best described as a sets-and-reps counter. It's great at doing just that, and very good at letting you customize workouts for your week.”
+            - generic [ref=e135]:
+              - img "Company Logo" [ref=e136]
+              - paragraph [ref=e137]: “Successful strength training requires planning and Jefit’s free version contains a database of over 1,400 exercises to help users build their own weightlifting training plans.”
+            - generic [ref=e138]:
+              - img "Company Logo" [ref=e139]
+              - paragraph [ref=e140]: “I like the app Jefit, which is like having a personal trainer in your pocket.”
+            - generic [ref=e141]:
+              - img "Company Logo" [ref=e142]
+              - paragraph [ref=e143]: “If you love data and closely tracking your progress, JEFIT is the strength app for you.”
+            - generic [ref=e144]:
+              - img "Company Logo" [ref=e145]
+              - paragraph [ref=e146]: “Hitting the gym could sometimes be intimidating and tedious but with the Jefit app, you could keep your workout interesting.”
+            - generic [ref=e147]:
+              - img "Company Logo" [ref=e148]
+              - paragraph [ref=e149]: “Jefit features a free fitness database that helps you make progress and expertly leverage you gym or home fitness routines.”
+        - generic [ref=e151]:
+          - generic [ref=e152]:
+            - heading "Connect with over 12 million Jefit members" [level=2] [ref=e153]
+            - paragraph [ref=e154]: We invite you and your friends to join us and support each other in our active workout community.
+          - generic [ref=e155]:
+            - generic [ref=e156]:
+              - img "User progress photo" [ref=e157]
+              - generic [ref=e158]:
+                - paragraph [ref=e159]: livelikeanapexpredator
+                - paragraph [ref=e160]: back and bicep pump
+            - generic [ref=e161]:
+              - img "User progress photo" [ref=e162]
+              - generic [ref=e163]:
+                - paragraph [ref=e164]: imcapers
+                - paragraph [ref=e165]: Chest and abs day!! Felt great with a good pump. Shirt seemed fitting since I was starting a new routine this week.
+            - generic [ref=e166]:
+              - img "User progress photo" [ref=e167]
+              - generic [ref=e168]:
+                - paragraph [ref=e169]: wubby2
+                - paragraph [ref=e170]: Work is taking up far more time than I expected and my workouts have suffered..here's to finding a way and getting back on track in March!!
+            - generic [ref=e171]:
+              - img "User progress photo" [ref=e172]
+              - generic [ref=e173]:
+                - paragraph [ref=e174]: bludangl
+                - paragraph [ref=e175]: Pull day pump, starting to see more definition
+          - link "Join Now" [ref=e176] [cursor=pointer]:
+            - /url: /signup
+        - generic [ref=e179]:
+          - generic [ref=e180]:
+            - heading "What's New" [level=2] [ref=e182]
+            - generic [ref=e183]:
+              - link [ref=e184] [cursor=pointer]:
+                - /url: /blog/periodization-on-your-own-plan
+                - generic [ref=e185]:
+                  - 'img "What''s New in August 2026: Periodization Feature" [ref=e187]'
+                  - generic [ref=e188]:
+                    - 'heading "What''s New in August 2026: Periodization Feature" [level=3] [ref=e189]'
+                    - paragraph [ref=e190]: Periodization now works on the plans you build yourself. Keep your exercises; Jefit raises the effort phase by phase, then schedules the recovery your body needs to actually get stronger.
+                    - generic [ref=e191]: Read Article
+              - link [ref=e195] [cursor=pointer]:
+                - /url: /blog/adaptive-mesocycle-training-jefits-smarter-way-to-progress
+                - generic [ref=e196]:
+                  - 'img "Adaptive Mesocycle Training: JEFIT''s Smarter Way to Progress" [ref=e198]'
+                  - generic [ref=e199]:
+                    - 'heading "Adaptive Mesocycle Training: JEFIT''s Smarter Way to Progress" [level=3] [ref=e200]'
+                    - paragraph [ref=e201]: How Jefit's Adaptive Plan runs mesocycle training for you — the 4-phase structure and the weekly signals that decide when to advance, hold, or deload.
+                    - generic [ref=e202]: Read Article
+              - link [ref=e206] [cursor=pointer]:
+                - /url: /blog/free-weights-vs-machines-what-does-science-really-say
+                - generic [ref=e207]:
+                  - 'img "Free Weights vs. Machines: What Does Science Really Say?" [ref=e209]'
+                  - generic [ref=e210]:
+                    - 'heading "Free Weights vs. Machines: What Does Science Really Say?" [level=3] [ref=e211]'
+                    - paragraph [ref=e212]
+                    - generic [ref=e213]: Read Article
+          - generic [ref=e217]:
+            - heading "Exercise Tips" [level=2] [ref=e219]
+            - generic [ref=e220]:
+              - link [ref=e221] [cursor=pointer]:
+                - /url: /blog/do-cluster-sets-build-more-strength-and-muscle
+                - generic [ref=e222]:
+                  - img "Do Cluster Sets Build More Strength and Muscle?" [ref=e224]
+                  - generic [ref=e225]:
+                    - heading "Do Cluster Sets Build More Strength and Muscle?" [level=3] [ref=e226]
+                    - paragraph
+                    - generic [ref=e227]: Read Article
+              - link [ref=e231] [cursor=pointer]:
+                - /url: /blog/master-your-strength-training-volume
+                - generic [ref=e232]:
+                  - img "Master Your Strength Training Volume" [ref=e234]
+                  - generic [ref=e235]:
+                    - heading "Master Your Strength Training Volume" [level=3] [ref=e236]
+                    - paragraph
+                    - generic [ref=e237]: Read Article
+              - link [ref=e241] [cursor=pointer]:
+                - /url: /blog/training-specificity-why-workouts-must-match-your-goals
+                - generic [ref=e242]:
+                  - 'img "Training Specificity: Why Workouts Must Match Your Goals" [ref=e244]'
+                  - generic [ref=e245]:
+                    - 'heading "Training Specificity: Why Workouts Must Match Your Goals" [level=3] [ref=e246]'
+                    - paragraph
+                    - generic [ref=e247]: Read Article
+    - contentinfo [ref=e251]:
+      - heading "Footer" [level=2] [ref=e252]
+      - generic [ref=e253]:
+        - generic [ref=e254]:
+          - generic [ref=e255]:
+            - generic [ref=e259]:
+              - link "Facebook" [ref=e260] [cursor=pointer]:
+                - /url: https://www.facebook.com/jefitapp
+              - link "Instagram" [ref=e264] [cursor=pointer]:
+                - /url: https://www.instagram.com/jefitapp
+              - link "X" [ref=e270] [cursor=pointer]:
+                - /url: https://x.com/JefitInc
+              - link "Reddit" [ref=e274] [cursor=pointer]:
+                - /url: https://www.reddit.com/r/jefit/
+              - link "TikTok" [ref=e283] [cursor=pointer]:
+                - /url: https://www.tiktok.com/@jefitapp
+            - generic [ref=e288]:
+              - generic [ref=e289]: Dark Mode
+              - switch "Dark Mode" [ref=e290]
+          - generic [ref=e291]:
+            - generic [ref=e292]:
+              - generic [ref=e293]:
+                - paragraph [ref=e294]: Product
+                - list [ref=e295]:
+                  - listitem [ref=e296]:
+                    - link "Elite Membership" [ref=e297] [cursor=pointer]:
+                      - /url: /elite
+                  - listitem [ref=e298]:
+                    - link "Coach" [ref=e299] [cursor=pointer]:
+                      - /url: /coach
+                  - listitem [ref=e300]:
+                    - link "Sign Up" [ref=e301] [cursor=pointer]:
+                      - /url: /signup
+                  - listitem [ref=e302]:
+                    - link "Login" [ref=e303] [cursor=pointer]:
+                      - /url: /login
+              - generic [ref=e304]:
+                - paragraph [ref=e305]: Resources
+                - list [ref=e306]:
+                  - listitem [ref=e307]:
+                    - link "Workout Plans" [ref=e308] [cursor=pointer]:
+                      - /url: /routines
+                  - listitem [ref=e309]:
+                    - link "Exercise Database" [ref=e310] [cursor=pointer]:
+                      - /url: /exercises
+                  - listitem [ref=e311]:
+                    - link "Community" [ref=e312] [cursor=pointer]:
+                      - /url: /community
+            - generic [ref=e313]:
+              - generic [ref=e314]:
+                - paragraph [ref=e315]: Legal
+                - list [ref=e316]:
+                  - listitem [ref=e317]:
+                    - link "Terms of Use" [ref=e318] [cursor=pointer]:
+                      - /url: /terms-of-use
+                  - listitem [ref=e319]:
+                    - link "Privacy Policy" [ref=e320] [cursor=pointer]:
+                      - /url: /privacy-policy
+                  - listitem [ref=e321]:
+                    - link "IP / DMCA Notices" [ref=e322] [cursor=pointer]:
+                      - /url: /ip-notice-process
+                  - listitem [ref=e323]:
+                    - link "Press & Media" [ref=e324] [cursor=pointer]:
+                      - /url: /press-media
+              - generic [ref=e325]:
+                - paragraph [ref=e326]: Support
+                - list [ref=e327]:
+                  - listitem [ref=e328]:
+                    - link "About Us" [ref=e329] [cursor=pointer]:
+                      - /url: /about-us
+                  - listitem [ref=e330]:
+                    - link "Contact Us" [ref=e331] [cursor=pointer]:
+                      - /url: /support
+                  - listitem [ref=e332]:
+                    - link "FAQ" [ref=e333] [cursor=pointer]:
+                      - /url: /support/faq
+                  - listitem [ref=e334]:
+                    - link "Blog" [ref=e335] [cursor=pointer]:
+                      - /url: /blog
+        - generic [ref=e336]:
+          - paragraph [ref=e337]: © 2026 Jefit Inc. All rights reserved.
+          - generic [ref=e339]:
+            - link [ref=e340] [cursor=pointer]:
+              - /url: https://apps.apple.com/us/app/jefit-workout-planner-gym-log/id449810000?pt=516380&ct=homepage&mt=8
+              - img "Download on the App Store" [ref=e341]
+            - link [ref=e342] [cursor=pointer]:
+              - /url: https://play.google.com/store/apps/details?id=je.fit&referrer=utm_source%3Dhomepage
+              - img "Get it on Google Play" [ref=e343]
+  - region "Cookie consent" [ref=e344]:
+    - generic [ref=e345]:
+      - heading "We value your privacy" [level=4] [ref=e346]
+      - paragraph [ref=e347]:
+        - text: Jefit uses cookies to keep you signed in, remember your preferences, and understand how the site is used so we can improve it. Optional cookies power analytics and product insights — they only run if you accept. You can change your choice anytime by clearing your browser storage. Read more in our
+        - link "cookie policy" [ref=e348] [cursor=pointer]:
+          - /url: /privacy-policy
+        - text: .
+    - generic [ref=e349]:
+      - button [ref=e350] [cursor=pointer]:
+        - paragraph [ref=e352]: Customize Settings
+      - button "Accept" [ref=e353] [cursor=pointer]
+  - alert [ref=e355]

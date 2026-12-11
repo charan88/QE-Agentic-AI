@@ -1,0 +1,3 @@
+export interface KevRecord { cveID:string; vendorProject:string; product:string; vulnerabilityName:string; dateAdded:string; dueDate:string; shortDescription?:string; requiredAction?:string; knownRansomwareCampaignUse?:string; }
+export interface KevCatalog { title:string; catalogVersion:string; dateReleased:string; count:number; vulnerabilities:KevRecord[]; etag?:string; lastModified?:string; }
+export const KEV_URL='https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
